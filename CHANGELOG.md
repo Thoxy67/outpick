@@ -1,3 +1,18 @@
+## v0.2.2 — 2026-11-23
+
+### Home Chooser: the key filter chain as a volatile value, the Home tile follows the chosen launcher · [`176adff`](https://git.thoxy.xyz/thoxy/outpick/commit/176adffbad42dab32469c2fb3ff173525e82c44b)
+
+- **Keys:** the compositor's filter chain is written as a volatile configd value, as Home Chooser writes its own. A stored value hides every volatile one (seen on the C1: with ours stored, Home Chooser's Home key redirect never took effect and it answered "Couldn't set the Home app"). The volatile value is written first, the stored one dropped (set to null), and the chain read back; if that does not give the chain asked for, or another tool's filter is in it (Glasshouse's, Luma's older takeover), it is stored as before. A chain stored by an earlier version is made volatile at the next start after the update, `--takeover on` or boot; the boot hook puts the volatile one back after each restart. Checked on the C1 with Home Chooser 0.2.0 and Luma 3.13.1, through a cold boot: our filter first, Home Chooser's copies of LG's behind it, the Source key and the Home key both working.
+- **Home:** the Home tile follows the launcher chosen in Home Chooser, which runs under its own id: named by its title, launched and recognised in front as that id. The choice is read from Home Chooser's file, or, jailed (the file is root's), from the settings record it writes (general / defaultApps / home); a choice whose app is gone falls back to LG's. Glasshouse Home is looked for before the mounts over LG's Home app, which it uses too.
+- **Filter:** the next-input key is sent to the open picker only where the compositor has sendKeyToFocusWindow; without it the launch goes on instead of the handler throwing (LG's picker opened over ours).
+- **Boot hook:** its luna-send calls wait 5 s at most, so a configd that never answers no longer holds the Homebrew Channel's other hooks. Once the app is uninstalled, a stored chain with only LG's filters left is dropped rather than stored again without ours.
+- **Display:** when the TV refuses vsync the loop paces repaints itself (16 ms) instead of spinning through animations and the countdown.
+- **Tools:** the SDK download retries on every error (transient 403s from release downloads).
+- **Tests:** 83; the changelog test no longer names a version (it failed since 0.2.1).
+- **README:** v0.2.2, Home Chooser, the C1 tested with it.
+
+**Full changelog:** [v0.2.1...HEAD](https://git.thoxy.xyz/thoxy/outpick/compare/v0.2.1...HEAD)
+
 ## v0.2.1 — 2026-11-16
 
 ### Applications tile, updates from the picker, receiver volume, Liquid Glass, clearer Customize, steadier remote and previews · [`7c2c546`](https://git.thoxy.xyz/thoxy/outpick/commit/7c2c546976b910a87670b4092890d35dc280b922)
