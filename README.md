@@ -13,9 +13,10 @@
   <a href="https://git.thoxy.xyz/thoxy/outpick/actions">CI</a>
 </p>
 
-<p align="center"><b>Latest release: <a href="https://git.thoxy.xyz/thoxy/outpick/releases/tag/v0.2.1">v0.2.1</a></b>
-(2026-11-16), installable from the Homebrew Channel: an optional Applications tile, updates
-checked and installed from the picker, the receiver's volume, a Liquid Glass theme.</p>
+<p align="center"><b>Latest release: <a href="https://git.thoxy.xyz/thoxy/outpick/releases/tag/v0.2.2">v0.2.2</a></b>
+(2026-11-23), installable from the Homebrew Channel: works alongside Home Chooser (the Home key
+redirect and the Source key share the compositor's filters), and the Home tile follows the launcher
+chosen there.</p>
 
 <p align="center">
   <img src="docs/picker.png" alt="The picker over the TV picture" width="49%">
@@ -38,7 +39,8 @@ checked and installed from the picker, the receiver's volume, a Liquid Glass the
   list its own inputs under the names set on it (TV Audio included), its volume and mute, its
   sound mode and its setup menu, driven from the TV remote. Its tile shows the input it is on.
 - **Everything in one list**: Live TV, USB storage, DLNA media servers, and a Home entry that
-  follows the home in use (LG, [Luma](https://github.com/ecklf/lg-luma) or Glasshouse Home).
+  follows the home in use (LG, [Luma](https://github.com/ecklf/lg-luma), Glasshouse Home, or
+  whichever launcher is chosen in [Home Chooser](https://github.com/webosbrew/home-chooser)).
 - **An Applications tile, if you want one** (off by default): the TV's installed apps with their
   own icons, as a grid or a list, read from the TV each time it opens; OK launches one.
 - **Yours to shape**: row, grid, list or docked sidebar; nine positions; nine themes (one of
@@ -64,7 +66,7 @@ checked and installed from the picker, the receiver's volume, a Liquid Glass the
 
 | TV | Model | webOS | Firmware | Outpick | Notes |
 |---|---|---|---|---|---|
-| LG OLED C1 (2021) | `OLED55C16LA` | webOS 6 (6.5.3) | 03.53.45 | 0.2.0 | The **Input** key opens Outpick. Previews need "Allow video capture" (Customize → Previews). Luma as Home (executable method). Denon AVC-S660H on HDMI 2 driven over the network (found automatically with a second Denon on the LAN). |
+| LG OLED C1 (2021) | `OLED55C16LA` | webOS 6 (6.5.3) | 03.53.45 | 0.2.2 | The **Input** key opens Outpick. Previews need "Allow video capture" (Customize → Previews). Luma 3.13.1 as Home, chosen in Home Chooser 0.2.0 (the Home key and the Source key both kept after a cold boot). Denon AVC-S660H on HDMI 2 driven over the network (found automatically with a second Denon on the LAN). |
 | LG QNED86 (2025) | `55QNED86A6A` | webOS 25 (10.3.2) | 33.31.75 | 0.1.0 | Remote without an Input key: a short press on **Multikey (···)** opens Outpick, a long press keeps LG's accessibility menu. Live previews work without any option. Luma as Home (manifest method). |
 
 Both are rooted with the [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel).

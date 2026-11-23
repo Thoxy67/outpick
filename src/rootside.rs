@@ -65,6 +65,29 @@ pub fn chain_with_ours_first(chain: Vec<Value>, file: &str) -> Vec<Value> {
     out
 }
 
+/// configd keeps the values set for good (`setConfigs` without `volatile`) here,
+/// as `{"com.webos.surfacemanager": {"keyFilters": [...]}}`.
+pub const CONFIG_DB: &str = "/var/preferences/configd_factory_db.json";
+/// Home Chooser's generated copies of LG's filters (its Home key redirect).
+pub const HOME_CHOOSER_DIR: &str = "/var/lib/webosbrew/homechooser/";
+
+/// Whether configd's stored values (`db`, the text of `CONFIG_DB`) hold a chain.
+/// A stored chain hides every volatile one, Home Chooser's included.
+pub fn chain_is_stored(db: &str) -> bool {
+    let Some((group, key)) = CHAIN.rsplit_once('.') else { return false };
+    serde_json::from_str::<Value>(db).is_ok_and(|v| v.get(group).and_then(|g| g.get(key)).is_some_and(Value::is_array))
+}
+
+/// Whether the chain can live in configd's memory only (a volatile value, gone
+/// at a reboot and put back by the boot hook): when all that is in it besides
+/// ours is LG's and Home Chooser's. Another tool's filter is a stored chain's,
+/// and stays one.
+pub fn chain_can_be_volatile(chain: &[Value]) -> bool {
+    chain.iter().filter(|e| !is_ours(e)).all(|e| {
+        e.get("file").and_then(Value::as_str).is_some_and(|f| f.starts_with("/usr/lib/") || f.starts_with(HOME_CHOOSER_DIR))
+    })
+}
+
 pub fn keys_value(source: bool, multikey: bool) -> Value {
     json!({ "source": source, "multikey": multikey })
 }
@@ -157,7 +180,9 @@ function outpickFallback() {
 // Opens the picker, or, when it is already open, moves it to the next input
 // (sent as Tab, which the picker reads as the Source key).
 function outpickOpen() {
-    if (outpickInFront()) {
+    // Without the compositor's key helper (some firmware), the launch below is
+    // what reaches the open picker.
+    if (outpickInFront() && typeof global.sendKeyToFocusWindow === "function") {
         global.sendKeyToFocusWindow(Qt.Key_Tab, true, 15);
         global.sendKeyToFocusWindow(Qt.Key_Tab, false, 15);
         return;
@@ -378,15 +403,28 @@ fi
 # they are; configd may still be starting, and if it never answers this hook
 # stays for the next boot.
 ok=
+dropped=
 for _ in 1 2 3 4 5 6; do
-    chain=$(luna-send -n 1 luna://com.webos.service.config/getConfigs '{"configNames":["@CHAIN@"]}' 2>/dev/null |
+    chain=$(luna-send -n 1 -w 5000 luna://com.webos.service.config/getConfigs '{"configNames":["@CHAIN@"]}' 2>/dev/null |
         tr -d '\n' | sed -n '@CHAIN_EXTRACT@')
     case "$chain" in
     '') ;;
     *'"@HANDLER@"'*)
         rest=$(echo "$chain" | sed '@CHAIN_SED@')
-        luna-send -n 1 luna://com.webos.service.config/setConfigs "{\"configs\":{\"@CHAIN@\":$rest}}" 2>/dev/null |
-            grep -q '"returnValue": *true' && ok=1
+        # A chain at boot is a stored one (earlier versions stored it), and a stored
+        # chain hides Home Chooser's. With only LG's filters left in it, the stored
+        # value is dropped; another tool's filter keeps it stored, without ours.
+        if [ -n "$dropped" ] || echo "$rest" | sed 's/"file": *"\/usr\/lib\/[^"]*"//g' | grep -q '"file"'; then
+            value=$rest
+        else
+            value=null
+            dropped=1
+        fi
+        luna-send -n 1 -w 5000 luna://com.webos.service.config/setConfigs "{\"configs\":{\"@CHAIN@\":$value}}" 2>/dev/null |
+            grep -q '"returnValue": *true' && [ "$value" != null ] && ok=1
+        # After null the loop reads again: done once ours is out of the chain; if it
+        # is still there (a configd that keeps the value), the next turn stores the rest.
+        [ "$value" = null ] && continue
         ;;
     *) ok=1 ;;
     esac
@@ -442,6 +480,20 @@ mod tests {
         assert_eq!(chain_with_ours_first(fine.clone(), FILTER), fine);
         assert_eq!(chain_with_ours_first(vec![], FILTER), vec![ours(FILTER)]);
         assert!(chain_without_ours(vec![]).is_empty());
+    }
+
+    #[test]
+    fn stored_and_volatile_chains() {
+        assert!(chain_is_stored(r#"{"com.webos.surfacemanager":{"keyFilters":[{"handler":"a","file":"/x"}]}}"#));
+        assert!(!chain_is_stored(r#"{"com.webos.surfacemanager":{"keyFilters":null}}"#));
+        assert!(!chain_is_stored(r#"{"com.thoxy.outpick":{"keys":{"source":true}}}"#));
+        assert!(!chain_is_stored("not json"));
+        let chooser = json!({ "handler": "handleSystemKeys", "file": "/var/lib/webosbrew/homechooser/systemUi-a1b2c3.js" });
+        assert!(chain_can_be_volatile(&[ours(FILTER), lg("a"), chooser]));
+        assert!(chain_can_be_volatile(&[]));
+        let glasshouse = json!({ "handler": "handleGlasshouseKeys", "file": "/var/lib/tvweb/remotekeys.js" });
+        assert!(!chain_can_be_volatile(&[ours(FILTER), glasshouse, lg("a")]));
+        assert!(!chain_can_be_volatile(&[json!({ "handler": "x" })]));
     }
 
     fn balanced(text: &str) -> bool {

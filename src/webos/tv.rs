@@ -7,7 +7,7 @@ use super::luna;
 use crate::model::{
     Backend, Command, Fate, Front, KeyOwner, PREVIEW_SETTLE, Preview, Shared, Source, SourceKind, Verdict, decode_bmp, frame_blank, judge_frame, pending_fate,
 };
-use crate::parse::{foreground_of, parse_inputs, parse_storage, receiver_addresses};
+use crate::parse::{chosen_home, foreground_of, parse_inputs, parse_storage, receiver_addresses};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
@@ -429,28 +429,62 @@ pub fn preview_probe(n: usize, keep: bool) -> i32 {
     0
 }
 
-/// Which home screen answers `com.webos.app.home`: Luma takes it by bind-mounting
-/// its binary over /usr/bin/com.webos.app.home (and notes it in /var/run/luma-home);
-/// Glasshouse Home puts a web app under the id; otherwise it is LG's own.
+/// Home Chooser's stored choice: a text file holding the chosen launcher's app id
+/// and nothing else (absent: LG's Home). Root's; a jailed app does not see it.
+const HOME_CHOICE: &str = "/var/lib/webosbrew/homechooser/home";
+
+/// The launcher chosen in Home Chooser: from its file, or (jailed) from the
+/// settings record it writes on every webOS, `general` / `defaultApps` / `home`.
+fn home_choice() -> Option<String> {
+    if let Ok(text) = std::fs::read_to_string(HOME_CHOICE) {
+        return chosen_home(&text).map(str::to_string);
+    }
+    let v = call("luna://com.webos.settingsservice/getSystemSettings", &json!({ "category": "general", "keys": ["defaultApps"] })).ok()?;
+    chosen_home(v.get("settings")?.get("defaultApps")?.get("home")?.as_str()?).map(str::to_string)
+}
+
+/// The name an installed launcher goes by: its title, as the app manager has it.
+fn home_title(id: &str) -> Option<String> {
+    let v = call("luna://com.webos.applicationManager/getAppInfo", &json!({ "id": id })).ok()?;
+    let title = v.get("appInfo")?.get("title").and_then(Value::as_str).unwrap_or("").trim();
+    Some(if title.is_empty() { id.to_string() } else { title.to_string() })
+}
+
+/// Which home screen the Home key opens. A launcher chosen in Home Chooser runs
+/// under its own id. Otherwise it answers `com.webos.app.home`: Luma's older
+/// takeover bind-mounts its binary over /usr/bin/com.webos.app.home (and notes it
+/// in /var/run/luma-home); Glasshouse Home puts a web app under the id; or it is
+/// LG's own.
 fn detect_home() -> Source {
+    // A choice whose app is gone opens LG's Home, as Home Chooser has it.
+    if let Some(id) = home_choice()
+        && let Some(title) = home_title(&id)
+    {
+        return Source::home_app(&title, &id);
+    }
     let luma_marker = std::fs::read_to_string("/var/run/luma-home").map(|s| s.contains("luma")).unwrap_or(false);
-    let luma_mount = std::fs::read_to_string("/proc/mounts")
-        .map(|m| m.lines().any(|l| l.contains("/usr/bin/com.webos.app.home") && !l.starts_with("none")))
-        .unwrap_or(false)
-        || std::fs::read_to_string("/proc/self/mountinfo")
-            .map(|m| m.lines().any(|l| (l.contains("com.ecklf.luma") || l.contains("luma-home")) && l.contains("com.webos.app.home")))
-            .unwrap_or(false)
-        // webOS 25: Luma's manifest method mounts its staged app over LG's Home app.
-        || std::path::Path::new("/var/lib/luma-home/app").exists() && std::fs::read_to_string("/proc/mounts").map(|m| m.contains("/usr/palm/applications/com.webos.app.home")).unwrap_or(false);
-    if luma_marker || luma_mount {
+    let luma_exec = std::fs::read_to_string("/proc/self/mountinfo")
+        .map(|m| m.lines().any(|l| (l.contains("com.ecklf.luma") || l.contains("luma-home")) && l.contains("com.webos.app.home")))
+        .unwrap_or(false);
+    if luma_marker || luma_exec {
         return Source::home("Luma");
     }
+    // Before the mounts below: Glasshouse Home mounts over LG's Home app too.
     if let Ok(v) = call("luna://com.webos.applicationManager/getAppInfo", &json!({ "id": "com.webos.app.home" })) {
         let info = v.get("appInfo");
         let s = |k: &str| info.and_then(|i| i.get(k)).and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
         if s("type") == "web" || s("folderpath").contains("tvweb") || s("title").contains("glasshouse") {
             return Source::home("Glasshouse Home");
         }
+    }
+    let mounts = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
+    // Something mounted over LG's Home binary (Home Chooser's gate is one, but its
+    // choice is read above; a mount left with no choice is Luma's).
+    let over_exec = mounts.lines().any(|l| l.contains("/usr/bin/com.webos.app.home") && !l.starts_with("none"));
+    // webOS 25: Luma's manifest method mounts its staged app over LG's Home app.
+    let over_app = std::path::Path::new("/var/lib/luma-home/app").exists() && mounts.contains("/usr/palm/applications/com.webos.app.home");
+    if (over_exec && std::path::Path::new("/var/lib/luma-home").exists()) || over_app {
+        return Source::home("Luma");
     }
     Source::home("LG")
 }
@@ -514,6 +548,7 @@ fn save_cache(state: &Shared) {
             "inputs": raw.inputs,
             "storage": raw.storage,
             "home": st.home.as_ref().and_then(|h| h.device.clone()),
+            "homeApp": st.home.as_ref().map(|h| h.app_id.clone()),
             "keyOwner": [st.key_owner.code(), st.key_owner.detail()],
             "locale": raw.locale,
         })
@@ -533,7 +568,9 @@ fn load_cache(state: &Shared) {
         st.storage = parse_storage(storage);
         st.receiver_hints = receiver_addresses(storage);
     }
-    st.home = v.get("home").and_then(Value::as_str).map(Source::home);
+    st.home = v.get("home").and_then(Value::as_str).map(|name| {
+        Source::home_app(name, v.get("homeApp").and_then(Value::as_str).unwrap_or("com.webos.app.home"))
+    });
     let detail = v.pointer("/keyOwner/1").and_then(Value::as_str).unwrap_or("").to_string();
     st.key_owner = match v.pointer("/keyOwner/0").and_then(Value::as_str).unwrap_or("") {
         "lg" => KeyOwner::Lg,

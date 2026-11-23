@@ -87,9 +87,15 @@ impl Source {
 
     /// The home screen entry; `name` is the home in use ("Luma", "LG").
     pub fn home(name: &str) -> Self {
+        Self::home_app(name, "com.webos.app.home")
+    }
+
+    /// The home screen entry of a launcher that runs under its own id (one chosen
+    /// in Home Chooser): launched, and recognised in front, as `app_id`.
+    pub fn home_app(name: &str, app_id: &str) -> Self {
         Source {
             id: "HOME".into(),
-            app_id: "com.webos.app.home".into(),
+            app_id: app_id.into(),
             label: "Home".into(),
             kind: SourceKind::Home,
             connected: true,

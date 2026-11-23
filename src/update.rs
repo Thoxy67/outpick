@@ -743,7 +743,7 @@ mod tests {
         let versions: Vec<&str> = all.releases.iter().map(|r| r.version.as_str()).collect();
         assert_eq!(versions, ["0.2.0", "0.1.0"]);
         assert!(parse_changelog(&md, "0.2.0", "0.2.0").releases.is_empty());
-        assert!(parse_changelog(&md, "0.2.0", "0.3.0").releases.is_empty());
+        assert!(parse_changelog(&md, env!("CARGO_PKG_VERSION"), "99.0.0").releases.is_empty());
     }
 
     const SYNTHETIC: &str = "## v0.3.0 — 2026-12-24

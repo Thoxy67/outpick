@@ -142,7 +142,8 @@ pub fn run() -> Result<(), String> {
         eprintln!("{e}; showing as a normal window");
     }
     let gl_context = window.gl_create_context()?;
-    let _ = video.gl_set_swap_interval(1);
+    // Without vsync the swap does not wait: the loop paces animations itself.
+    let vsync = video.gl_set_swap_interval(1).is_ok();
     // SAFETY: the context above is current on this thread for the whole run.
     let gl = Arc::new(unsafe { glow::Context::from_loader_function(|s| video.gl_get_proc_address(s) as *const _) });
     let mut painter = egui_glow::Painter::new(gl.clone(), "", None, false).map_err(|e| e.to_string())?;
@@ -413,6 +414,7 @@ pub fn run() -> Result<(), String> {
             .get(&egui::ViewportId::ROOT)
             .map(|v| v.repaint_delay)
             .unwrap_or(Duration::MAX);
+        let delay = if vsync { delay } else { delay.max(Duration::from_millis(16)) };
         next_paint = Instant::now().checked_add(delay).unwrap_or_else(|| Instant::now() + Duration::from_secs(3600));
     }
     // Off the screen at once, before saving and waiting for the worker (a CEC key waits

@@ -18,6 +18,14 @@
 //! that pops the Game Dashboard), so the chain is written only to put the
 //! filter in or take it out, or when a new version changes its text.
 //!
+//! The chain is written as a volatile configd value, as Home Chooser writes its
+//! own (LG's filters swapped for its copies): a stored value hides every
+//! volatile one, so a stored chain of ours would keep Home Chooser's Home key
+//! from ever taking effect. A volatile value is gone at a reboot; the boot hook
+//! puts ours back. A chain stored by an earlier version is made volatile at the
+//! next `--takeover on` or boot. With another tool's filter in the chain
+//! (Glasshouse's, Luma's older takeover) it stays stored, as theirs is.
+//!
 //! Detection reads the live chain: whether our filter is there and its file
 //! exists, whether another filter ahead of LG's takes the Input key
 //! (Glasshouse's), and whether the TV has native C++ filters (webOS 11), where
@@ -109,8 +117,29 @@ fn set_config(name: &str, value: Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether configd holds a stored chain (root can read its file): one written
+/// by an earlier version of this app, or by another tool.
+fn chain_stored() -> bool {
+    std::fs::read_to_string(rootside::CONFIG_DB).is_ok_and(|db| rootside::chain_is_stored(&db))
+}
+
+/// Writes the chain as a volatile value when it can be one, so that it does not
+/// hide the volatile chain of Home Chooser (a stored value wins over a volatile
+/// one, whichever came last): the volatile value first, then the stored one
+/// dropped (set to null), then read back. If that did not give the chain asked
+/// for (a configd that works otherwise), or another tool's filter is in it, it
+/// is stored as before.
 fn write_chain(entries: Vec<Value>) -> Result<(), String> {
-    set_config(CHAIN, Value::Array(entries))
+    let volatile = rootside::chain_can_be_volatile(&entries);
+    let target = Value::Array(entries);
+    if volatile {
+        let written = call("luna://com.webos.service.config/setConfigs", &json!({ "configs": { CHAIN: target }, "volatile": true }))
+            .is_ok_and(|v| v.get("returnValue").and_then(Value::as_bool) != Some(false));
+        if written && (!chain_stored() || set_config(CHAIN, Value::Null).is_ok()) && read_configs(&[CHAIN]).is_ok_and(|c| c.get(CHAIN) == Some(&target)) {
+            return Ok(());
+        }
+    }
+    set_config(CHAIN, target)
 }
 
 /// Who answers the Source key now. One configd call.
@@ -216,6 +245,10 @@ pub fn apply(source: bool, multikey: bool) -> Result<(), String> {
     } else if changed {
         // Same entry, new code: the compositor rereads the files only when the chain changes.
         write_chain(rootside::chain_without_ours(chain))?;
+        write_chain(target)?;
+    } else if rootside::chain_can_be_volatile(&target) && chain_stored() {
+        // In place, but stored by an earlier version: made volatile (the same chain,
+        // so the compositor has nothing to reload).
         write_chain(target)?;
     }
     let _ = std::fs::remove_file(OLD_FILTER);

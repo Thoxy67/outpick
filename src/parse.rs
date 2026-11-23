@@ -215,9 +215,28 @@ pub fn icon_candidates(p: &LaunchPoint, px: u32) -> Vec<&str> {
     out
 }
 
+/// The launcher chosen in Home Chooser, if it is not one of LG's own homes.
+pub fn chosen_home(text: &str) -> Option<&str> {
+    let id = text.trim_matches([' ', '\t', '\r', '\n']);
+    let valid = !id.is_empty() && id.len() <= 128 && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+    (valid && !id.starts_with("com.webos.app.")).then_some(id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn home_chooser_choice() {
+        assert_eq!(chosen_home("com.ecklf.luma\n"), Some("com.ecklf.luma"));
+        assert_eq!(chosen_home(" org.example.home-1_a \r\n"), Some("org.example.home-1_a"));
+        // LG's own homes, an empty file and anything that is not an app id: no launcher.
+        assert_eq!(chosen_home("com.webos.app.home\n"), None);
+        assert_eq!(chosen_home("com.webos.app.fullhome"), None);
+        assert_eq!(chosen_home("\n"), None);
+        assert_eq!(chosen_home("a\"}, {\"id\": \"b"), None);
+        assert_eq!(chosen_home("two words"), None);
+    }
     use crate::icons::SourceIcon;
 
     #[test]
