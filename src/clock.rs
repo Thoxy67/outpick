@@ -1,4 +1,4 @@
-//! An on-screen clock, placed anywhere and sized freely, in five styles.
+//! An on-screen clock, placed anywhere and sized freely, in seven styles.
 //! Local time comes from libc's `localtime_r` (the TV's /etc/localtime points
 //! at its time-zone setting).
 

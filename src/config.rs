@@ -291,6 +291,8 @@ pub struct Config {
     /// The remote's Multikey (accessibility) button opens the picker too, for
     /// remotes with no Source button (with the Source key takeover on).
     pub multikey_opens: bool,
+    /// The Home Hub key (MR25/MR26 remotes, which have no Input key) opens the picker.
+    pub home_hub_opens: bool,
     /// How long OK or Back is held for its long press (options, close everything), in ms.
     pub long_press_ms: u32,
     /// The same arrow again within this many ms is a held arrow repeating, not a new press.
@@ -341,6 +343,7 @@ impl Default for Config {
             animations: true,
             source_key_opens: true,
             multikey_opens: false,
+            home_hub_opens: false,
             long_press_ms: 600,
             hold_gap_ms: 150,
             order: Vec::new(),
@@ -418,7 +421,6 @@ impl Config {
                 if let Err(e2) = self.try_save() {
                     eprintln!("config: {e}; after the permission fix ({fixed:?}): {e2}");
                 }
-                return;
             }
             #[cfg(not(feature = "webos"))]
             eprintln!("config: {e}");
@@ -542,6 +544,69 @@ fn elements<T: DeserializeOwned>(a: Vec<Value>, name: &str) -> Value {
         eprintln!("config: {name}: {} invalid entries dropped", n - kept.len());
     }
     Value::Array(kept)
+}
+
+/// Writes the settings on a thread of its own: the file is synced to the TV's flash before
+/// it replaces the old one, which may take a moment the picture should not wait for.
+pub struct Saver {
+    tx: Option<std::sync::mpsc::Sender<SaveMsg>>,
+}
+
+enum SaveMsg {
+    Save(Box<Config>),
+    /// Answered once everything asked for before it is written.
+    Flush(std::sync::mpsc::Sender<()>),
+}
+
+impl Default for Saver {
+    fn default() -> Self {
+        let (tx, rx) = std::sync::mpsc::channel::<SaveMsg>();
+        let spawned = std::thread::Builder::new().name("save".into()).spawn(move || {
+            while let Ok(first) = rx.recv() {
+                // Only the newest of those waiting is written (a held arrow sends many).
+                let (mut newest, mut waiting) = (None, Vec::new());
+                for m in std::iter::once(first).chain(rx.try_iter()) {
+                    match m {
+                        SaveMsg::Save(c) => newest = Some(c),
+                        SaveMsg::Flush(done) => waiting.push(done),
+                    }
+                }
+                if let Some(c) = newest {
+                    c.save();
+                }
+                for done in waiting {
+                    let _ = done.send(());
+                }
+            }
+        });
+        // No thread to be had: saved in place, as before.
+        Saver { tx: spawned.is_ok().then_some(tx) }
+    }
+}
+
+impl Saver {
+    pub fn save(&self, c: Config) {
+        let c = Box::new(c);
+        match &self.tx {
+            Some(tx) => {
+                if let Err(std::sync::mpsc::SendError(SaveMsg::Save(c))) = tx.send(SaveMsg::Save(c)) {
+                    c.save();
+                }
+            }
+            None => c.save(),
+        }
+    }
+
+    /// Back once what was given to `save` is written (at most a few seconds: the process
+    /// may be about to exit, and must not hang on a stuck disk).
+    pub fn flush(&self) {
+        let (done, wait) = std::sync::mpsc::channel();
+        if let Some(tx) = &self.tx
+            && tx.send(SaveMsg::Flush(done)).is_ok()
+        {
+            let _ = wait.recv_timeout(std::time::Duration::from_secs(5));
+        }
+    }
 }
 
 #[cfg(test)]

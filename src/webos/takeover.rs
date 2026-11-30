@@ -144,7 +144,7 @@ fn write_chain(entries: Vec<Value>) -> Result<(), String> {
 
 /// Who answers the Source key now. One configd call.
 pub fn detect() -> KeyOwner {
-    let configs = match read_configs(&[CHAIN, CHAIN_CPP, GLASSHOUSE_KEYS]) {
+    let configs = match read_configs(&[CHAIN, CHAIN_CPP, GLASSHOUSE_KEYS, KEYS]) {
         Ok(c) => c,
         Err(e) => return KeyOwner::Unknown(e),
     };
@@ -168,12 +168,10 @@ pub fn detect() -> KeyOwner {
         // A foreign filter ahead of LG's: Glasshouse maps Input from its configd value.
         let file = e.get("file").and_then(Value::as_str).unwrap_or("");
         if file.contains("tvweb") || e.get("handler").and_then(Value::as_str) == Some("handleGlasshouseKeys") {
-            let input_mapped = configs
-                .get(GLASSHOUSE_KEYS)
-                .and_then(|v| v.get("keys"))
-                .and_then(Value::as_object)
-                .is_some_and(|o| o.keys().any(|n| n.to_ascii_lowercase().contains("input")));
-            if input_mapped {
+            // Ahead of ours, it answers the keys it maps: the Input key, and since Glasshouse
+            // 0.160 Multikey and Home Hub, which this picker may be set to open on too.
+            let mapped = rootside::glasshouse_takes(configs.get(GLASSHOUSE_KEYS), configs.get(KEYS));
+            if mapped {
                 return KeyOwner::Other("Glasshouse".into());
             }
         }
@@ -208,14 +206,14 @@ fn root_dir() -> Result<(), String> {
     std::fs::set_permissions(ROOT_DIR, std::fs::Permissions::from_mode(0o755)).map_err(|e| format!("{ROOT_DIR}: {e}"))
 }
 
-/// Puts the filter in, taking the keys chosen (`source`, `multikey`), or takes
-/// it out when neither is. Root only. Writes only what differs: the keys value
+/// Puts the filter in, taking the keys chosen (`source`, `multikey`, `homehub`), or takes
+/// it out when none is. Root only. Writes only what differs: the keys value
 /// when the keys change, the chain only to add or remove the filter or when its
 /// text changed.
-pub fn apply(source: bool, multikey: bool) -> Result<(), String> {
+pub fn apply(source: bool, multikey: bool, homehub: bool) -> Result<(), String> {
     let configs = read_configs(&[CHAIN, CHAIN_CPP, KEYS])?;
     let chain = chain_of(&configs);
-    if !(source || multikey) {
+    if !(source || multikey || homehub) {
         let rest = rootside::chain_without_ours(chain.clone());
         if rest.len() != chain.len() {
             write_chain(rest)?;
@@ -232,19 +230,29 @@ pub fn apply(source: bool, multikey: bool) -> Result<(), String> {
         return Err("this TV uses native key filters (webOS 11): not supported".into());
     }
     // The keys first, so the filter finds them when it starts.
-    let keys = rootside::keys_value(source, multikey);
+    let keys = rootside::keys_value(source, multikey, homehub);
     if configs.get(KEYS) != Some(&keys) {
         set_config(KEYS, keys)?;
     }
     root_dir()?;
-    let changed = write_if_changed(FILTER, &rootside::filter_source(APP_ID), 0o644)?;
+    let text = rootside::filter_source(APP_ID);
+    let stale = std::fs::read_to_string(FILTER).ok().as_deref() != Some(text.as_str());
+    let named = chain.iter().any(|e| is_ours(e) && e.get("file").and_then(Value::as_str) == Some(FILTER));
     let target = rootside::chain_with_ours_first(chain.clone(), FILTER);
-    if target != chain {
-        // Added, moved first, or moved here from the shared folder (earlier builds).
-        write_chain(target)?;
-    } else if changed {
-        // Same entry, new code: the compositor rereads the files only when the chain changes.
+    if stale && named {
+        // Same entry, new code: the compositor rereads the files only when the chain
+        // changes. The entry out first, then the file, then the entry back (as Glasshouse
+        // orders it): stopped half way, the next run finds the entry missing or the file
+        // still old and finishes; the file written first, it would find all in place and
+        // leave the compositor on the old code until a reboot.
         write_chain(rootside::chain_without_ours(chain))?;
+        write_atomic(FILTER, text.as_bytes(), 0o644)?;
+        write_chain(target)?;
+    } else if target != chain {
+        if stale {
+            write_atomic(FILTER, text.as_bytes(), 0o644)?;
+        }
+        // Added, moved first, or moved here from the shared folder (earlier builds).
         write_chain(target)?;
     } else if rootside::chain_can_be_volatile(&target) && chain_stored() {
         // In place, but stored by an earlier version: made volatile (the same chain,
@@ -261,10 +269,10 @@ pub fn apply(source: bool, multikey: bool) -> Result<(), String> {
 /// the saved settings, the Source key at least when nothing else is chosen.
 pub fn set(on: bool) -> Result<(), String> {
     if !on {
-        return apply(false, false);
+        return apply(false, false, false);
     }
     let c = crate::config::Config::load();
-    apply(c.source_key_opens || !c.multikey_opens, c.multikey_opens)
+    apply(c.source_key_opens || !(c.multikey_opens || c.home_hub_opens), c.multikey_opens, c.home_hub_opens)
 }
 
 /// From the app: as root directly, else through the Homebrew Channel's root exec.
@@ -358,7 +366,7 @@ pub fn uninstall() -> i32 {
         return 1;
     }
     let mut errors = Vec::new();
-    if let Err(e) = apply(false, false) {
+    if let Err(e) = apply(false, false, false) {
         errors.push(format!("takeover: {e}"));
     }
     if super::capture::status() == Some(true)

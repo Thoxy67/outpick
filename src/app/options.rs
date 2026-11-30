@@ -430,7 +430,12 @@ impl App {
         let s = self.cfg.scale;
         let k = self.t;
         let all = self.all_entries(st);
-        let Some(e) = all.iter().find(|e| e.source.id == id).cloned() else { return };
+        let Some(e) = all.iter().find(|e| e.source.id == id).cloned() else {
+            // Its source is gone (a USB stick pulled out): back to the picker, not an empty screen.
+            self.screen = Screen::Picker;
+            ui.ctx().request_repaint();
+            return;
+        };
         let src = &e.source;
         let rows = option_rows(&e, st);
         let sel = resolve(sel, &rows, self.opt_sel, st);

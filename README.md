@@ -13,10 +13,10 @@
   <a href="https://git.thoxy.xyz/thoxy/outpick/actions">CI</a>
 </p>
 
-<p align="center"><b>Latest release: <a href="https://git.thoxy.xyz/thoxy/outpick/releases/tag/v0.2.2">v0.2.2</a></b>
-(2026-11-23), installable from the Homebrew Channel: works alongside Home Chooser (the Home key
-redirect and the Source key share the compositor's filters), and the Home tile follows the launcher
-chosen there.</p>
+<p align="center"><b>Latest release: <a href="https://git.thoxy.xyz/thoxy/outpick/releases/tag/v0.2.3">v0.2.3</a></b>
+(2026-11-30), installable from the Homebrew Channel: the inputs follow the TV while the picker is
+open, the Home Hub key can open it on remotes without an Input key, and the Home tile names Luma
+and Glasshouse's own Home where they are the Home.</p>
 
 <p align="center">
   <img src="docs/picker.png" alt="The picker over the TV picture" width="49%">
@@ -48,7 +48,7 @@ chosen there.</p>
   rename, hide and reorder sources; French and English. Every setting says what it does in a
   line under the list, and the Appearance and Layout pages show a miniature of the picker.
 - **An on-screen clock** in seven styles, placed anywhere on the screen.
-- **The remote's Source key opens it** (and, on remotes without one, a short press on Multikey,
+- **The remote's Source key opens it** (and, on remotes without one, the Home Hub key or a short press on Multikey,
   a long press staying LG's accessibility), reversible from its own settings.
 - **Quick switch**: pressing Source again while the picker is open moves to the next connected
   input (unplugged ports, USB, media servers and Home are skipped). The tile shows a countdown and
@@ -59,6 +59,8 @@ chosen there.</p>
   the package, check its sha256 and install it.
 - **Small**: a 2.2 MB binary and a 1.9 MB `.ipk` (Thumb-2, size-optimised standard library,
   fonts and icons trimmed).
+- **Live**: a device plugged in, switched on or renamed while the picker is open shows up by
+  itself.
 - **Clean to remove**: a boot hook puts LG's keys back and deletes what the app left behind once
   it is uninstalled; your settings are kept for a reinstall.
 
@@ -66,8 +68,8 @@ chosen there.</p>
 
 | TV | Model | webOS | Firmware | Outpick | Notes |
 |---|---|---|---|---|---|
-| LG OLED C1 (2021) | `OLED55C16LA` | webOS 6 (6.5.3) | 03.53.45 | 0.2.2 | The **Input** key opens Outpick. Previews need "Allow video capture" (Customize → Previews). Luma 3.13.1 as Home, chosen in Home Chooser 0.2.0 (the Home key and the Source key both kept after a cold boot). Denon AVC-S660H on HDMI 2 driven over the network (found automatically with a second Denon on the LAN). |
-| LG QNED86 (2025) | `55QNED86A6A` | webOS 25 (10.3.2) | 33.31.75 | 0.1.0 | Remote without an Input key: a short press on **Multikey (···)** opens Outpick, a long press keeps LG's accessibility menu. Live previews work without any option. Luma as Home (manifest method). |
+| LG OLED C1 (2021) | `OLED55C16LA` | webOS 6 (6.5.3) | 03.53.45 | 0.2.3 | MR22N remote: the **Input** key opens Outpick. Previews need "Allow video capture" (Customize → Previews). Luma 3.13.5 as Home, chosen in Home Chooser 0.2.0 (the Home key and the Source key both kept after a cold boot), with Glasshouse 0.163.1 running. Denon AVC-S660H on HDMI 2 driven over the network (found automatically with a second Denon on the LAN). |
+| LG QNED86 (2025) | `55QNED86A6A` | webOS 25 (10.3.2) | 33.31.75 | 0.2.3 | MR25GA remote, without an Input key: a short press on **Multikey (···)** opens Outpick, a long press keeps LG's accessibility menu. Live previews work without any option. Luma 3.13.5 as Home (manifest method), named on the Home tile; Glasshouse 0.163.1 running. |
 
 Both are rooted with the [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel).
 The binary is armv7 soft-float; the key takeover uses the compositor's JavaScript key filters, so
@@ -82,8 +84,8 @@ webOS 11 (native filters) is not supported yet.
    ```
 
 2. Install **Outpick** from the list, then open it once from the TV's apps.
-3. In **Customize → Remote**, turn on **Source key → this picker** (and **Multikey (···) → this
-   picker** on remotes without an Input key). From then on the remote's key opens Outpick.
+3. In **Customize → Remote**, turn on **Source key → this picker** (and **Home Hub key → this picker** or **Multikey (···) → this
+   picker** on remotes without an Input key, such as the MR25GA and MR26GC). From then on the remote's key opens Outpick.
 4. On webOS 6, turn on **Customize → Previews → Allow video capture** for the source previews.
 
 Each new release then shows up as an update in the Homebrew Channel. The `.ipk` of every release
@@ -123,7 +125,7 @@ cargo run -- --screenshot shot.png --keys left,left,left,ok --size 1920x1080
 
 ## Use
 
-- Press **Input** (or **Multikey**), move with the arrows, **OK** to switch, **Back** to close.
+- Press **Input** (or **Home Hub**, or **Multikey**), move with the arrows, **OK** to switch, **Back** to close.
 - Press **Input** again to step through the connected inputs: the TV switches by itself when the
   countdown on the tile ends.
 - **Hold OK** on any tile, in every layout, to open its options: rename, hide, and on an HDMI
@@ -162,7 +164,7 @@ Everything is in **Customize**: its first page lists eight sections (Appearance,
 Previews, Clock, Remote, Network receiver, General), each with a summary of its settings; OK opens
 one, Back returns.
 Options that cannot apply are hidden (panel opacity without the panel, the clock's details while it
-is off). The Remote section has one switch per key (Source, Multikey) and the quick-switch delay;
+is off). The Remote section has one switch per key (Source, Multikey, Home Hub) and the quick-switch delay;
 "Reset settings" keeps the inputs and the remote keys. Inputs can be renamed, hidden, reordered and
 given another icon (Customize → Inputs → Manage inputs).
 
@@ -179,8 +181,9 @@ file that is not JSON is set aside as `config.json.bad`.
 
 ## Known limitations
 
+- The Home Hub key (Customize → Remote) follows LG's key table (`IR_KEY_INPUT_HUB`, there on both
+  tested TVs) but has not been pressed on a real remote yet.
 - webOS 11 uses native key filters, so the key takeover is not supported there (untested otherwise).
-- On the QNED (webOS 25) the Home tile names LG's home although Luma is the Home there.
 - The receiver's input list covers its HDMI inputs and TV Audio; tuner, HEOS, Bluetooth and
   phono are left out. Two receivers of the same model, both on, cannot be told apart: pick yours
   in Customize. Tested with a Denon AVC-S660H and AVC-S670H (2016+ HTTP API).

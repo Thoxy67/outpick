@@ -19,6 +19,22 @@ const COLS: usize = 4;
 /// Columns of the icon picker's grid.
 const ICON_COLS: usize = 5;
 
+/// The saved order once the sources listed now stand as `shown`: they take, in that order,
+/// the places the listed ones had (those never ordered before counting as last), and those
+/// not listed now (a USB stick unplugged, a media server off, a tile switched off in
+/// Customize) keep theirs, for when they are back.
+fn with_shown(old: &[String], shown: &[String]) -> Vec<String> {
+    let mut out = old.to_vec();
+    out.extend(shown.iter().filter(|id| !old.contains(id)).cloned());
+    let mut next = shown.iter();
+    for slot in out.iter_mut().filter(|id| shown.contains(id)) {
+        if let Some(id) = next.next() {
+            *slot = id.clone();
+        }
+    }
+    out
+}
+
 impl App {
     pub(super) fn sources_key(&mut self, k: &Nav, st: &TvState) {
         let Screen::Sources { mut sel, mut col, mut grabbed } = self.screen else { return };
@@ -39,7 +55,7 @@ impl App {
                 if let Some(to) = to {
                     let mut order = ids.clone();
                     order.swap(sel, to);
-                    self.cfg.order = order;
+                    self.cfg.order = with_shown(&self.cfg.order, &order);
                     sel = to;
                 }
             }
@@ -72,9 +88,7 @@ impl App {
                             self.grab_order = None;
                         } else {
                             self.grab_order = Some(self.cfg.order.clone());
-                            if self.cfg.order.len() != n {
-                                self.cfg.order = ids.clone();
-                            }
+                            self.cfg.order = with_shown(&self.cfg.order, &ids);
                         }
                         grabbed = !grabbed;
                     }
@@ -348,5 +362,26 @@ impl App {
         let ring = Rect::from_min_size(at, vec2(cw, ch)).expand(4.0 * s);
         p.rect_stroke(ring, k.radius_lg * 1.4 * s + 4.0 * s, Stroke::new(3.0 * s, veil(k.ring, alpha)), StrokeKind::Outside);
         self.footer(p, rect, &[("◀ ▲ ▼ ▶", t("hint.choose")), (t("key.ok"), t("hint.confirm")), (t("key.back"), t("hint.cancel"))], alpha);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_shown;
+
+    fn ids(list: &str) -> Vec<String> {
+        list.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn absent_sources_keep_their_place() {
+        // USB is unplugged and the Apps tile off while HDMI_1 and HDMI_2 are swapped.
+        assert_eq!(with_shown(&ids("HOME USB HDMI_1 HDMI_2 APPS"), &ids("HOME HDMI_2 HDMI_1")), ids("HOME USB HDMI_2 HDMI_1 APPS"));
+        // First in the saved order, several in a row, and a source never ordered before.
+        assert_eq!(with_shown(&ids("USB DLNA HDMI_1"), &ids("HDMI_2 HDMI_1")), ids("USB DLNA HDMI_2 HDMI_1"));
+        assert_eq!(with_shown(&[], &ids("HDMI_1 HDMI_2")), ids("HDMI_1 HDMI_2"));
+        assert_eq!(with_shown(&ids("A B"), &ids("A B")), ids("A B"));
+        // A source never ordered before moved above an ordered one.
+        assert_eq!(with_shown(&ids("A USB B"), &ids("A X B")), ids("A USB X B"));
     }
 }

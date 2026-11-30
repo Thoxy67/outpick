@@ -54,6 +54,9 @@ jobs:
         run: cargo clippy --no-default-features --locked -- -D warnings
       - name: Tests (host, no UI backend)
         run: cargo test --no-default-features --locked
+      # The TV-only code (src/webos) is in none of the host builds above.
+      - name: Clippy (TV code)
+        run: tools/build-webos.sh clippy --locked
       - name: TV build (armv7 soft-float, Thumb-2, size-optimised)
         run: tools/build-webos.sh --locked
       - name: TV binary size (limit 2 300 000 bytes)

@@ -11,7 +11,7 @@ pub const CHAIN: &str = "com.webos.surfacemanager.keyFilters";
 pub const CHAIN_CPP: &str = "com.webos.surfacemanager.keyFiltersCpp";
 /// Glasshouse's key mappings (another filter that may take the Input key).
 pub const GLASSHOUSE_KEYS: &str = "glasshouse.remoteKeys";
-/// Which keys our filter takes, `{"source": bool, "multikey": bool}`; the
+/// Which keys our filter takes, `{"source": bool, "multikey": bool, "homehub": bool}`; the
 /// filter subscribes to it, so a change applies with nothing reloaded.
 pub const KEYS: &str = "com.thoxy.outpick.keys";
 /// Our filter's handler: how our chain entry is recognised, wherever its file.
@@ -88,8 +88,21 @@ pub fn chain_can_be_volatile(chain: &[Value]) -> bool {
     })
 }
 
-pub fn keys_value(source: bool, multikey: bool) -> Value {
-    json!({ "source": source, "multikey": multikey })
+pub fn keys_value(source: bool, multikey: bool, homehub: bool) -> Value {
+    json!({ "source": source, "multikey": multikey, "homehub": homehub })
+}
+
+/// Whether Glasshouse's key mappings (`glasshouse.remoteKeys`) take a key this picker
+/// opens on: the Input key always (it is what the picker is for), Multikey and Home Hub
+/// when our own keys value (`ours`) has them on.
+pub fn glasshouse_takes(theirs: Option<&Value>, ours: Option<&Value>) -> bool {
+    let wanted = |k: &str| ours.and_then(|o| o.get(k)).and_then(Value::as_bool) == Some(true);
+    theirs.and_then(|v| v.get("keys")).and_then(Value::as_object).is_some_and(|o| {
+        o.keys().any(|n| {
+            let n = n.to_ascii_lowercase();
+            n.contains("input") || (n == "multikey" && wanted("multikey")) || (n == "homehub" && wanted("homehub"))
+        })
+    })
 }
 
 /// The `sed` program the boot hook takes our entry out of the chain with, on
@@ -115,9 +128,9 @@ pub fn filter_source(app_id: &str) -> String {
 }
 
 const FILTER_TEMPLATE: &str = r#"/* Written by outpick (@APP_ID@): the remote's Source key opens it,
- * and, if chosen, a short press on Multikey (a long one stays LG's accessibility).
- * Which of the two is the configd value @KEYS@,
- * { "source": bool, "multikey": bool }, followed from init(): a change applies
+ * and, if chosen, a short press on Multikey (a long one stays LG's accessibility)
+ * and the Home Hub key. Which of them is the configd value @KEYS@,
+ * { "source": bool, "multikey": bool, "homehub": bool }, followed from init(): a change applies
  * at once, with nothing reloaded. First in @CHAIN@;
  * every other key goes on to LG's filters.
  * Undo: Customize > Source key, or `outpick --takeover off` as root. */
@@ -125,6 +138,7 @@ var outpickId = "@APP_ID@";
 // Until configd answers: the Source key only.
 var outpickSource = true;
 var outpickMultikey = false;
+var outpickHomeHub = false;
 var outpickSourceKeys = (function () {
     var keys = [];
     try { keys.push(WebOS.Key_webOS_InputSource); } catch (e) {}
@@ -143,6 +157,7 @@ function outpickKeysChanged(payload) {
         if (v && typeof v === "object") {
             outpickSource = v.source !== false;
             outpickMultikey = v.multikey === true;
+            outpickHomeHub = v.homehub === true;
         }
     } catch (e) {
         console.warn("outpick keyfilter: " + e + "; keys left as they were");
@@ -226,6 +241,11 @@ function @HANDLER@(key, pressed, autoRepeat) {
         if (!outpickFollowing) init();
         if (outpickSourceKeys.indexOf(key) >= 0) {
             if (!outpickSource) return KeyPolicy.NextPolicy;
+            if (pressed && !autoRepeat) outpickOpen();
+            return KeyPolicy.Accepted;
+        }
+        // Home Hub (IR_KEY_INPUT_HUB, on remotes without an Input key): a plain Qt key.
+        if (outpickHomeHub && key === Qt.Key_Video) {
             if (pressed && !autoRepeat) outpickOpen();
             return KeyPolicy.Accepted;
         }
@@ -483,6 +503,21 @@ mod tests {
     }
 
     #[test]
+    fn glasshouse_keys() {
+        let ours = keys_value(true, true, false);
+        let takes = |theirs: Value| glasshouse_takes(Some(&theirs), Some(&ours));
+        assert!(takes(json!({ "keys": { "input": "com.tvweb.inputbar" } })));
+        // Set to Nothing, it still swallows the key.
+        assert!(takes(json!({ "keys": { "input": "" } })));
+        assert!(takes(json!({ "keys": { "multikey": "x" } })));
+        // A key this picker does not take, or none mapped.
+        assert!(!takes(json!({ "keys": { "homehub": "x", "red": "y" } })));
+        assert!(!takes(json!({ "home": "com.tvweb.home" })));
+        assert!(!glasshouse_takes(None, Some(&ours)));
+        assert!(!glasshouse_takes(Some(&json!({ "keys": { "multikey": "x" } })), None));
+    }
+
+    #[test]
     fn stored_and_volatile_chains() {
         assert!(chain_is_stored(r#"{"com.webos.surfacemanager":{"keyFilters":[{"handler":"a","file":"/x"}]}}"#));
         assert!(!chain_is_stored(r#"{"com.webos.surfacemanager":{"keyFilters":null}}"#));
@@ -491,7 +526,7 @@ mod tests {
         let chooser = json!({ "handler": "handleSystemKeys", "file": "/var/lib/webosbrew/homechooser/systemUi-a1b2c3.js" });
         assert!(chain_can_be_volatile(&[ours(FILTER), lg("a"), chooser]));
         assert!(chain_can_be_volatile(&[]));
-        let glasshouse = json!({ "handler": "handleGlasshouseKeys", "file": "/var/lib/tvweb/remotekeys.js" });
+        let glasshouse = json!({ "handler": "handleGlasshouseKeys", "file": "/var/lib/tvweb/remotekeys-filter.js" });
         assert!(!chain_can_be_volatile(&[ours(FILTER), glasshouse, lg("a")]));
         assert!(!chain_can_be_volatile(&[json!({ "handler": "x" })]));
     }
@@ -532,6 +567,8 @@ mod tests {
         assert!(f.contains(&format!("\"{KEYS}\"")));
         assert!(f.contains(&format!("var outpickId = \"{APP}\";")));
         assert!(f.contains("genericTimer.set(1500"));
+        assert!(f.contains("outpickHomeHub = v.homehub === true") && f.contains("key === Qt.Key_Video"));
+        assert_eq!(keys_value(true, false, true), json!({ "source": true, "multikey": false, "homehub": true }));
         // Constant: the chosen keys are not in the text.
         assert_eq!(f, filter_source(APP));
     }

@@ -51,6 +51,7 @@ pub(super) enum Item {
     SourceKey,
     SwitchDelay,
     MultikeyOpens,
+    HomeHubOpens,
     LongPress,
     HoldGap,
     Sources,
@@ -73,7 +74,7 @@ const PAGES: &[(&str, &str, &[Item])] = &[
     ),
     ("section.previews", "monitor", &[Item::ShowPreviews, Item::PreviewFps, Item::CaptureAccess]),
     ("section.clock", "timer", &[Item::ClockShow, Item::ClockStyle, Item::ClockSize, Item::Clock24h, Item::ClockSeconds, Item::ClockPlace]),
-    ("section.remote", "tv", &[Item::SourceKey, Item::MultikeyOpens, Item::SwitchDelay, Item::AutoClose, Item::LongPress, Item::HoldGap]),
+    ("section.remote", "tv", &[Item::SourceKey, Item::MultikeyOpens, Item::HomeHubOpens, Item::SwitchDelay, Item::AutoClose, Item::LongPress, Item::HoldGap]),
     ("section.avr", "speaker", &[Item::AvrEnabled, Item::AvrDevice, Item::AvrProtocol]),
     ("section.general", "settings", &[Item::Language, Item::ShowCustomizeTile, Item::CheckUpdates, Item::Update, Item::Reset]),
 ];
@@ -130,6 +131,7 @@ fn help_key(item: Item) -> &'static str {
         Item::SourceKey => "help.source_key",
         Item::SwitchDelay => "help.switch_delay",
         Item::MultikeyOpens => "help.multikey_opens",
+        Item::HomeHubOpens => "help.home_hub_opens",
         Item::LongPress => "help.long_press",
         Item::HoldGap => "help.hold_gap",
         Item::Sources => "help.sources",
@@ -194,6 +196,7 @@ fn row_kind_of(item: Item) -> RowKind {
         | Item::ShowHome
         | Item::ShowPreviews
         | Item::MultikeyOpens
+        | Item::HomeHubOpens
         | Item::SourceKey
         | Item::CaptureAccess
         | Item::ShowDisconnected
@@ -237,9 +240,9 @@ enum SettingsRow {
 impl App {
     /// Customize where `item` is, with it selected: where sub-screens return to.
     pub(super) fn settings_at(&self, item: Item) -> Screen {
-        let st = self.backend.state.lock().map(|s| s.clone()).unwrap_or_default();
         let page = page_of(item);
-        let sel = page_items(page, &self.cfg, &st).iter().position(|&i| i == item).unwrap_or(0);
+        let at = |st: &TvState| page_items(page, &self.cfg, st).iter().position(|&i| i == item).unwrap_or(0);
+        let sel = self.backend.state.lock().map(|st| at(&st)).unwrap_or_else(|_| at(&TvState::default()));
         settings_screen(Some(page), sel, false)
     }
 
@@ -350,7 +353,8 @@ impl App {
                     return;
                 }
                 Item::SourceKey => self.toggle_source_key(st),
-                Item::MultikeyOpens => self.toggle_multikey(st),
+                Item::MultikeyOpens => self.toggle_extra_key(st, false),
+                Item::HomeHubOpens => self.toggle_extra_key(st, true),
                 Item::CaptureAccess => {
                     if self.toggle_state(item, st).1 {
                         let _ = self.backend.commands.send(Command::CaptureAccess(st.capture_access != Some(true)));
@@ -369,6 +373,7 @@ impl App {
                         language: c.language,
                         source_key_opens: c.source_key_opens,
                         multikey_opens: c.multikey_opens,
+                        home_hub_opens: c.home_hub_opens,
                         long_press_ms: c.long_press_ms,
                         hold_gap_ms: c.hold_gap_ms,
                         avr: c.avr.clone(),
@@ -412,23 +417,29 @@ impl App {
         }
         let on = !self.toggle_state(Item::SourceKey, st).0;
         self.cfg.source_key_opens = on;
-        // The root helper reads both keys from the saved config.
-        self.persist();
-        let _ = self.backend.commands.send(Command::Takeover(self.cfg.source_key_opens || self.cfg.multikey_opens));
+        // The root helper reads the keys from the saved config: on disk before it is asked.
+        self.persist_now();
+        let _ = self.backend.commands.send(Command::Takeover(self.any_key_opens()));
     }
 
-    /// The Multikey switch. The key filter it installs must not take the Source key
-    /// along unseen: that one stays as its switch shows it.
-    fn toggle_multikey(&mut self, st: &TvState) {
+    /// Whether any of the remote's keys is set to open this picker.
+    fn any_key_opens(&self) -> bool {
+        self.cfg.source_key_opens || self.cfg.multikey_opens || self.cfg.home_hub_opens
+    }
+
+    /// The Multikey switch, or the Home Hub one. The key filter it installs must not take
+    /// the Source key along unseen: that one stays as its switch shows it.
+    fn toggle_extra_key(&mut self, st: &TvState, home_hub: bool) {
         if !Self::remote_ready(st) {
             return;
         }
-        self.cfg.multikey_opens = !self.cfg.multikey_opens;
+        let on = if home_hub { &mut self.cfg.home_hub_opens } else { &mut self.cfg.multikey_opens };
+        *on = !*on;
         if !matches!(st.key_owner, KeyOwner::Picker) {
             self.cfg.source_key_opens = false;
         }
-        self.persist();
-        let _ = self.backend.commands.send(Command::Takeover(self.cfg.source_key_opens || self.cfg.multikey_opens));
+        self.persist_now();
+        let _ = self.backend.commands.send(Command::Takeover(self.any_key_opens()));
     }
 
     /// A switch row: whether it is on, and whether OK flips it now.
@@ -437,6 +448,7 @@ impl App {
         match item {
             Item::SourceKey => (c.source_key_opens && matches!(st.key_owner, KeyOwner::Picker), Self::remote_ready(st)),
             Item::MultikeyOpens => (c.multikey_opens, Self::remote_ready(st)),
+            Item::HomeHubOpens => (c.home_hub_opens, Self::remote_ready(st)),
             Item::CaptureAccess => (st.capture_access == Some(true), !st.takeover_busy && st.capture_access.is_some()),
             Item::ShowPreviews => (c.show_previews && st.preview_supported != Some(false), st.preview_supported != Some(false)),
             Item::ShowPanel => (c.show_panel, true),
@@ -504,7 +516,7 @@ impl App {
             Item::SwitchDelay => c.switch_delay_secs = cycle_num(&[1, 2, 3, 4, 5, 7, 10], c.switch_delay_secs, dir),
             Item::LongPress => c.long_press_ms = cycle_num(&crate::config::LONG_PRESS_MS, c.long_press_ms, dir),
             Item::HoldGap => c.hold_gap_ms = cycle_num(&crate::config::HOLD_GAP_MS, c.hold_gap_ms, dir),
-            Item::ClockPlace | Item::Sources | Item::Reset | Item::SourceKey | Item::MultikeyOpens | Item::CaptureAccess | Item::AvrDevice | Item::Update => {}
+            Item::ClockPlace | Item::Sources | Item::Reset | Item::SourceKey | Item::MultikeyOpens | Item::HomeHubOpens | Item::CaptureAccess | Item::AvrDevice | Item::Update => {}
         }
     }
 
@@ -614,6 +626,7 @@ impl App {
             Item::LongPress => (t("settings.long_press"), ms(c.long_press_ms)),
             Item::HoldGap => (t("settings.hold_gap"), ms(c.hold_gap_ms)),
             Item::MultikeyOpens => (t("settings.multikey_opens"), Self::remote_status(st)),
+            Item::HomeHubOpens => (t("settings.home_hub_opens"), Self::remote_status(st)),
             Item::SourceKey => (t("settings.source_key"), Self::remote_status(st)),
             Item::Sources => (t("settings.sources"), t("settings.sources_value").into()),
             Item::Reset => (t("settings.reset"), t(if confirm_reset { "settings.reset_confirm" } else { "settings.reset_value" }).into()),

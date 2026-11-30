@@ -561,7 +561,8 @@ pub struct AppInfo {
 #[derive(Clone)]
 pub enum Apps {
     Loading,
-    Ready(Vec<AppInfo>),
+    /// Shared: the UI takes a copy of the whole state every frame.
+    Ready(Arc<Vec<AppInfo>>),
     Failed(String),
 }
 
@@ -701,7 +702,7 @@ pub struct UpdateState {
 #[derive(Clone)]
 pub enum Notes {
     Loading,
-    Ready(crate::update::Notes),
+    Ready(Arc<crate::update::Notes>),
     Failed(String),
 }
 
@@ -910,9 +911,9 @@ pub fn mock_backend(repaint: impl Fn() + Send + Clone + 'static) -> Backend {
                     let mode = std::env::var("OUTPICK_MOCK_APPS").unwrap_or_default();
                     std::thread::sleep(std::time::Duration::from_millis(if mode == "slow" { 5000 } else { 300 }));
                     let apps = match mode.as_str() {
-                        "empty" => Apps::Ready(Vec::new()),
+                        "empty" => Apps::Ready(Arc::default()),
                         "error" => Apps::Failed("Denied method call \"listLaunchPoints\"".into()),
-                        _ => Apps::Ready(mock_apps()),
+                        _ => Apps::Ready(Arc::new(mock_apps())),
                     };
                     let mut st = s.lock().unwrap();
                     if matches!(st.apps, Some(Apps::Loading)) {
@@ -965,7 +966,7 @@ pub fn mock_backend(repaint: impl Fn() + Send + Clone + 'static) -> Backend {
                         let notes = if mock_update_has("notesfail") {
                             Notes::Failed("curl: (28) Operation timed out after 20001 milliseconds with 0 bytes received".into())
                         } else {
-                            Notes::Ready(crate::update::parse_changelog(MOCK_CHANGELOG, crate::update::INSTALLED, &offer.version))
+                            Notes::Ready(Arc::new(crate::update::parse_changelog(MOCK_CHANGELOG, crate::update::INSTALLED, &offer.version)))
                         };
                         let mut st = s.lock().unwrap();
                         st.update.notes = Some(notes);

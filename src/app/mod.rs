@@ -121,6 +121,7 @@ enum Screen {
 pub struct App {
     cfg: Config,
     saved: Config,
+    saver: crate::config::Saver,
     t: Tokens,
     backend: Backend,
     screen: Screen,
@@ -233,6 +234,7 @@ impl App {
             app_error: None,
             ppp: 1.0,
             saved: cfg.clone(),
+            saver: Default::default(),
             cfg,
             t,
             backend,
@@ -260,6 +262,13 @@ impl App {
         }
     }
 
+    /// The pointer hovers again only once it has moved from where it is next seen.
+    #[cfg_attr(not(feature = "webos"), allow(dead_code))]
+    pub fn pointer_rest(&mut self) {
+        self.pointer_origin = None;
+        self.pointer_live = false;
+    }
+
     /// Called when the app is shown again (a relaunch while it stays alive).
     #[cfg_attr(feature = "webos", allow(dead_code))] // F5 in the desktop preview
     pub fn reopen(&mut self) {
@@ -278,7 +287,7 @@ impl App {
     /// Called on every way out (closed, quit, window closed): saves the settings.
     #[cfg_attr(not(feature = "webos"), allow(dead_code))]
     pub fn shutdown(&mut self) {
-        self.persist();
+        self.persist_now();
     }
 
     /// Whether a text field is open: the runner shows the on-screen keyboard.
@@ -306,11 +315,20 @@ impl App {
         i18n::select(self.cfg.language);
     }
 
+    /// Saves the settings if they changed, off this thread: the file is synced to the TV's
+    /// flash before it replaces the old one, which the picture must not wait for.
     fn persist(&mut self) {
         if self.cfg != self.saved {
-            self.cfg.save();
             self.saved = self.cfg.clone();
+            self.saver.save(self.cfg.clone());
         }
+    }
+
+    /// As `persist`, back only once the file is written: before root's helper reads it,
+    /// and on the way out.
+    fn persist_now(&mut self) {
+        self.persist();
+        self.saver.flush();
     }
 
     pub fn ui(&mut self, ui: &mut Ui, keys: &[Nav]) -> Outcome {
@@ -414,6 +432,10 @@ impl App {
                     let cmd = crate::denon::MENU_OFF.to_string();
                     let _ = self.backend.commands.send(Command::AvrKey { app_id: None, cmd });
                 }
+                // Leaving while placing the clock cancels the move, as Back does.
+                if let Screen::ClockPlace { orig } = &self.screen {
+                    self.cfg.clock = *orig;
+                }
                 self.close(now);
                 break;
             }
@@ -465,12 +487,14 @@ impl App {
                     ctx.request_repaint(); // the countdown bar moves every frame
                 }
             }
-            if self.cfg.auto_close_secs > 0 && self.closing.is_none() {
+            // Not during a countdown: a switch delay longer than the auto close would close
+            // the picker before the switch (both count from the last Source press).
+            if self.cfg.auto_close_secs > 0 && self.closing.is_none() && self.armed_at.is_none() {
                 let left = self.cfg.auto_close_secs as f64 - idle;
                 if left <= 0.0 {
                     self.close(now);
                 } else {
-                    ctx.request_repaint_after(std::time::Duration::from_secs_f64(left.min(1.0)));
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
                 }
             }
         }
@@ -510,6 +534,8 @@ impl App {
                 if self.sel != i {
                     self.sel = i;
                     self.moved_since_open = true;
+                    // As an arrow does: the countdown was for the tile it started on.
+                    self.armed_at = None;
                 }
             }
             (
@@ -638,8 +664,10 @@ impl App {
         // The clock, over everything but its own placing screen.
         if self.cfg.clock.show && !matches!(self.screen, Screen::ClockPlace { .. }) {
             crate::clock::draw(&p, screen, &self.cfg.clock, &self.t, alpha);
-            let every = if self.cfg.clock.seconds { 250 } else { 1000 };
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(every));
+            // Drawn again as the second changes (the analog minute hand moves with it too):
+            // once a second and on time, not several times a second to catch it.
+            let into = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis());
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(u64::from(1000 - into.min(999)) + 5));
         }
     }
 

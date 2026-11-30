@@ -226,7 +226,7 @@ pub fn notes(state: &Shared, repaint: &dyn Fn()) {
             st.update.notes = Some(match result {
                 Ok((n, how, bytes)) => {
                     super::trace(&format!("update: notes {how} ({bytes} bytes, {} versions)", n.releases.len()));
-                    Notes::Ready(n)
+                    Notes::Ready(std::sync::Arc::new(n))
                 }
                 Err(e) => Notes::Failed(update::short_error(&e)),
             });

@@ -222,9 +222,35 @@ pub fn chosen_home(text: &str) -> Option<&str> {
     (valid && !id.starts_with("com.webos.app.")).then_some(id)
 }
 
+/// The launcher Glasshouse's key filter sends the Home key to (its standalone Home on
+/// webOS 2 to 6, or its Bar), from configd's answer for the filter chain and
+/// `glasshouse.remoteKeys`: only while its filter is in the chain, and not LG's own home.
+pub fn glasshouse_home(configs: &Value) -> Option<&str> {
+    let filtering = configs
+        .get(crate::rootside::CHAIN)
+        .and_then(Value::as_array)
+        .is_some_and(|c| c.iter().any(|e| e.get("handler").and_then(Value::as_str) == Some("handleGlasshouseKeys")));
+    let home = configs.get(crate::rootside::GLASSHOUSE_KEYS)?.get("home")?.as_str()?;
+    filtering.then(|| chosen_home(home)).flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glasshouse_home_key() {
+        let filter = json!({ "handler": "handleGlasshouseKeys", "file": "/var/lib/tvweb/remotekeys-filter.js" });
+        let lg = json!({ "handler": "handleSystemKeys", "file": "/usr/lib/qt5/qml/KeyFilters/systemUi.js" });
+        let with = |chain: Value, keys: Value| json!({ "com.webos.surfacemanager.keyFilters": chain, "glasshouse.remoteKeys": keys });
+        let keys = json!({ "keys": { "input": "" }, "home": "com.tvweb.home" });
+        assert_eq!(glasshouse_home(&with(json!([filter, lg]), keys.clone())), Some("com.tvweb.home"));
+        // Its filter gone (the value stays in configd), no home set, or LG's own.
+        assert_eq!(glasshouse_home(&with(json!([lg]), keys)), None);
+        assert_eq!(glasshouse_home(&with(json!([filter, lg]), json!({ "keys": {} }))), None);
+        assert_eq!(glasshouse_home(&with(json!([filter]), json!({ "home": "com.webos.app.home" }))), None);
+        assert_eq!(glasshouse_home(&json!({})), None);
+    }
 
     #[test]
     fn home_chooser_choice() {

@@ -33,7 +33,7 @@ const SURFACE_WORD: usize = 2;
 const WEBOS_SHELL_WORD: usize = 8;
 
 unsafe fn class_of(proxy: *mut c_void) -> Option<String> {
-    if proxy.is_null() || (proxy as usize) % std::mem::align_of::<usize>() != 0 {
+    if proxy.is_null() || !(proxy as usize).is_multiple_of(std::mem::align_of::<usize>()) {
         return None;
     }
     // SAFETY: only reached for pointers SDL's own window data holds.

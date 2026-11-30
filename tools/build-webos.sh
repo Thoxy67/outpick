@@ -1,7 +1,12 @@
 #!/bin/sh
 # Cross-builds the TV binary (armv7 soft-float ABI, webOS NDK sysroot), after
 # Luma's tools/build-webos.sh. Run tools/setup-webos-sdk.mjs once first.
+#   tools/build-webos.sh [cargo options]          builds the binary
+#   tools/build-webos.sh clippy [cargo options]   lints the TV code (src/webos, which the
+#                                                 host builds leave out), warnings as errors
 set -eu
+CMD=build
+if [ "${1:-}" = clippy ]; then CMD=clippy; shift; fi
 ROOT=$(dirname "$(dirname "$(realpath "$0")")")
 WEBOS_NDK=${WEBOS_NDK:-$ROOT/.build/toolchain/arm-webos-linux-gnueabi_sdk-buildroot}
 CC="$WEBOS_NDK/bin/arm-webos-linux-gnueabi-gcc"
@@ -24,5 +29,7 @@ export PKG_CONFIG_LIBDIR="$ROOT/.build/sdl-webos/pkgconfig"
 # optimize_for_size feature (smaller algorithms, no backtrace support), and panics
 # abort at once without formatting messages (nightly). opt-level "z" for the
 # dependencies was tried and came out larger than "s" (2 033 584 vs 1 968 060 bytes).
-exec cargo build --manifest-path "$ROOT/Cargo.toml" --target armv7-unknown-linux-gnueabi --no-default-features --features webos --release \
+# Clippy takes the same flags, so it shares the build's standard library and dependencies.
+[ "$CMD" = clippy ] && set -- "$@" -- -D warnings
+exec cargo "$CMD" --manifest-path "$ROOT/Cargo.toml" --target armv7-unknown-linux-gnueabi --no-default-features --features webos --release \
   -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size "$@"

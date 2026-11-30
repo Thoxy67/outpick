@@ -224,6 +224,9 @@ pub fn run() -> Result<(), String> {
                 Event::Window { win_event: WindowEvent::FocusLost, .. } => {
                     ok = None;
                     held_back = None;
+                    // The pointer's place is reported again when the focus comes back (LG's
+                    // keyboard closed, say): that is not a move.
+                    app.pointer_rest();
                 }
                 Event::KeyDown { keycode: Some(k), repeat, .. } => {
                     let nav = match k {

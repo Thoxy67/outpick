@@ -7,7 +7,7 @@ use super::luna;
 use crate::model::{
     Backend, Command, Fate, Front, KeyOwner, PREVIEW_SETTLE, Preview, Shared, Source, SourceKind, Verdict, decode_bmp, frame_blank, judge_frame, pending_fate,
 };
-use crate::parse::{chosen_home, foreground_of, parse_inputs, parse_storage, receiver_addresses};
+use crate::parse::{chosen_home, foreground_of, glasshouse_home, parse_inputs, parse_storage, receiver_addresses};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
@@ -462,7 +462,19 @@ fn detect_home() -> Source {
     {
         return Source::home_app(&title, &id);
     }
-    let luma_marker = std::fs::read_to_string("/var/run/luma-home").map(|s| s.contains("luma")).unwrap_or(false);
+    // Glasshouse's key filter sends the Home key to its own Home or Bar (apps of their own,
+    // LG's Home left as it is).
+    if let Ok(v) = call("luna://com.webos.service.config/getConfigs", &json!({ "configNames": [crate::rootside::CHAIN, crate::rootside::GLASSHOUSE_KEYS] }))
+        && let Some(id) = v.get("configs").and_then(glasshouse_home)
+        && let Some(title) = home_title(id)
+    {
+        return Source::home_app(&title, id);
+    }
+    // Luma's own markers: /var/run/luma-home (webOS 5/6), and the file its manifest method
+    // mounts with its Home app over LG's (webOS 25), which a jailed app can read where it
+    // sees neither /var/lib/luma-home nor the mount.
+    let luma_marker = std::fs::read_to_string("/var/run/luma-home").map(|s| s.contains("luma")).unwrap_or(false)
+        || std::fs::read_to_string("/usr/palm/applications/com.webos.app.home/.luma-home").is_ok_and(|s| s.trim() == "com.ecklf.luma");
     let luma_exec = std::fs::read_to_string("/proc/self/mountinfo")
         .map(|m| m.lines().any(|l| (l.contains("com.ecklf.luma") || l.contains("luma-home")) && l.contains("com.webos.app.home")))
         .unwrap_or(false);
@@ -475,6 +487,11 @@ fn detect_home() -> Source {
         let s = |k: &str| info.and_then(|i| i.get(k)).and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
         if s("type") == "web" || s("folderpath").contains("tvweb") || s("title").contains("glasshouse") {
             return Source::home("Glasshouse Home");
+        }
+        // Luma's manifest method (a QNED on webOS 25): LG's Home app id runs Luma's binary.
+        // Seen from the jail, where its marker file and its mount are not.
+        if s("main") == "luma" {
+            return Source::home("Luma");
         }
     }
     let mounts = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
@@ -507,9 +524,17 @@ fn wake_screen() {
 }
 
 fn refresh(state: &Shared) {
+    refresh_inputs(state, false);
+}
+
+/// Reads the inputs. `live`: a reading while the picker shows them, which keeps what is
+/// shown when the TV does not answer this once.
+fn refresh_inputs(state: &Shared, live: bool) {
     let result = call("luna://com.webos.service.eim/getAllInputStatus", &json!({}));
     let mut st = state.lock().unwrap();
     match result {
+        Ok(v) if live && v.get("returnValue").and_then(Value::as_bool) == Some(false) => eprintln!("inputs: {v}"),
+        Err(e) if live => eprintln!("inputs: {e}"),
         Ok(v) if v.get("returnValue").and_then(Value::as_bool) != Some(false) => {
             st.sources = parse_inputs(&v);
             st.error = None;
@@ -660,11 +685,11 @@ pub fn start(repaint: impl Fn() + Send + Sync + Clone + 'static) -> (Backend, Jo
             repaint();
 
             // The TV's UI language, for the Automatic language setting.
-            if let Ok(v) = call("luna://com.webos.settingsservice/getSystemSettings", &json!({"keys": ["localeInfo"]})) {
-                if let Some(ui) = v.pointer("/settings/localeInfo/locales/UI").and_then(Value::as_str) {
-                    crate::i18n::set_system_locale(ui);
-                    RAW.lock().unwrap().locale = Some(ui.to_string());
-                }
+            if let Ok(v) = call("luna://com.webos.settingsservice/getSystemSettings", &json!({"keys": ["localeInfo"]}))
+                && let Some(ui) = v.pointer("/settings/localeInfo/locales/UI").and_then(Value::as_str)
+            {
+                crate::i18n::set_system_locale(ui);
+                RAW.lock().unwrap().locale = Some(ui.to_string());
             }
 
             // USB sticks come and go: follow attachedstoragemanager live.
@@ -700,6 +725,47 @@ pub fn start(repaint: impl Fn() + Send + Sync + Clone + 'static) -> (Backend, Jo
                 }
             }
             repaint();
+
+            // The inputs, followed live (as Luma does): a device plugged in, woken or renamed
+            // while the picker is open. A notice only says that something changed (its own
+            // `hdmiSignalExist` may be a cached value): the inputs are then read again, once
+            // for a burst of notices and at most once a second. Refused, the inputs stay as
+            // read at start.
+            {
+                let (changed, changes) = mpsc::sync_channel::<()>(1);
+                let mut first = true;
+                let sub = luna::subscribe(
+                    None,
+                    "luna://com.webos.service.eim/getAllInputStatus",
+                    &json!({"subscribe": true}),
+                    Duration::from_secs(4),
+                    move |v| {
+                        // The first answer is the state `refresh` has just read.
+                        let initial = std::mem::take(&mut first);
+                        if !initial && v.get("devices").is_some_and(Value::is_array) {
+                            let _ = changed.try_send(());
+                        }
+                    },
+                );
+                match sub {
+                    Ok(()) => {
+                        let shared = state.clone();
+                        let repaint = repaint.clone();
+                        // Never joined: it must not hold up the exit.
+                        let _ = std::thread::Builder::new().name("inputs".into()).spawn(move || {
+                            while changes.recv().is_ok() {
+                                std::thread::sleep(Duration::from_millis(150));
+                                let _ = changes.try_recv();
+                                refresh_inputs(&shared, true);
+                                save_cache(&shared);
+                                repaint();
+                                std::thread::sleep(Duration::from_millis(850));
+                            }
+                        });
+                    }
+                    Err(e) => eprintln!("inputs subscription: {e}"),
+                }
+            }
             // Runs until the UI drops its sender, so a last Switch is always sent.
             while let Ok(cmd) = rx.recv() {
                 match cmd {
@@ -786,7 +852,7 @@ pub fn start(repaint: impl Fn() + Send + Sync + Clone + 'static) -> (Backend, Jo
                             // Only while the list is open: Loading, or shown and getting root's icons.
                             if matches!(st.apps, Some(crate::model::Apps::Loading | crate::model::Apps::Ready(_))) {
                                 st.apps = Some(match apps {
-                                    Ok(a) => crate::model::Apps::Ready(a),
+                                    Ok(a) => crate::model::Apps::Ready(Arc::new(a)),
                                     Err(e) => crate::model::Apps::Failed(e),
                                 });
                                 st.apps_seq += 1;
