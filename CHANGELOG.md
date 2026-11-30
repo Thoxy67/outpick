@@ -1,3 +1,22 @@
+## v0.2.3 — 2026-11-30
+
+### Live inputs, Home Hub key, safer filter updates, Luma and Glasshouse as Home, picker fixes · [`4ac68c9`](https://git.thoxy.xyz/thoxy/outpick/commit/4ac68c9772c41ca7cc047ce4ed53313c833f2908)
+
+- **Inputs:** the picker follows the TV's inputs while it is open (a subscription to eim's getAllInputStatus, as Luma 3.13.3 does): a device plugged in, switched on or renamed shows up by itself. A notice only says something changed; the inputs are then read again, once for a burst and at most once a second, and a reading that fails keeps what is shown. Before, they were read once at start.
+- **Keys:** the Home Hub key (IR_KEY_INPUT_HUB, Qt.Key_Video; MR25GA and MR26GC remotes, which have no Input key) can open the picker: a third switch in Customize → Remote, a third field of the filter's keys value. Both tested TVs map the key; it has not been pressed on a remote yet.
+- **Filter:** a new version of the filter is written with its entry out of the chain (entry out, file, entry back, as Glasshouse 0.163 orders it). The file written first, an update stopped half way found everything in place at the next run and left the compositor on the old code until a reboot. Checked on the QNED, whose filter was still an older text.
+- **Glasshouse:** its filter ahead of ours is reported as holding the key when it maps Input, and now also Multikey or Home Hub when this picker is set to open on them (Glasshouse 0.160 can take those).
+- **Home:** Luma's manifest method (the QNED, webOS 25) is recognised from the jailed app, by the binary the app manager reports for LG's Home id (and by Luma's marker file where it can be read): the Home tile says Luma there, which was a known limitation. Glasshouse's own Home or Bar, which its key filter sends the Home key to, is named and launched under its own id.
+- **Picker:** the auto close no longer ends a quick-switch countdown longer than itself (5 s against 7 s closed without switching). The pointer moving to another tile cancels the countdown, as an arrow does, instead of sending it there. Reordering keeps the place of the sources not listed at that moment (a USB stick unplugged, a tile switched off). The options of a source that goes away return to the picker instead of an empty screen. A long Back while placing the clock cancels the move. The pointer's place reported again when the focus comes back is not a move.
+- **Performance:** the settings are written on a thread of their own (the file is synced to flash before it replaces the old one); the key switches and the way out still wait for it. The apps list and the release notes are shared, not copied with the state every frame. The clock is drawn once a second, on the second, and the idle picker no longer wakes every second for the auto close.
+- **Cleanup:** six icons, four texts and six theme colours nothing used.
+- **CI:** clippy on the TV code (`tools/build-webos.sh clippy`), which no host build compiles; its three warnings fixed.
+- **Dependencies:** lockfile to the latest compatible versions (sdl2 0.38.1). sdl2 stays 0.38: sdl2-sys 0.39 ships 64-bit bindings only, which fail on the TV's 32-bit ARM.
+- **Tests:** 86.
+- **README:** v0.2.3, both TVs tested with it (Luma 3.13.5, Glasshouse 0.163.1).
+
+**Full changelog:** [v0.2.2...HEAD](https://git.thoxy.xyz/thoxy/outpick/compare/v0.2.2...HEAD)
+
 ## v0.2.2 — 2026-11-23
 
 ### Home Chooser: the key filter chain as a volatile value, the Home tile follows the chosen launcher · [`176adff`](https://git.thoxy.xyz/thoxy/outpick/commit/176adffbad42dab32469c2fb3ff173525e82c44b)
