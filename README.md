@@ -59,7 +59,7 @@ and Glasshouse's own Home where they are the Home.</p>
   downloads the package and checks its sha256 (Customize → General → Update automatically,
   on by default). The Update screen shows the notes of every version since yours, and OK
   installs it at once.
-- **Small**: a 2.3 MB binary and a 1.9 MB `.ipk` (Thumb-2, size-optimised standard library,
+- **Small**: a 2.3 MB binary and a 2.0 MB `.ipk` (Thumb-2, size-optimised standard library,
   fonts and icons trimmed).
 - **Live**: a device plugged in, switched on or renamed while the picker is open shows up by
   itself.

@@ -59,10 +59,11 @@ jobs:
         run: tools/build-webos.sh clippy --locked
       - name: TV build (armv7 soft-float, Thumb-2, size-optimised)
         run: tools/build-webos.sh --locked
-      - name: TV binary size (limit 2 300 000 bytes)
+      # 2 400 000 since egui 0.38 (v0.2.4: 2 341 644 bytes; its text stack added ~111 KB).
+      - name: TV binary size (limit 2 400 000 bytes)
         run: |
           bin=target/armv7-unknown-linux-gnueabi/release/outpick
-          size="$(stat -c %s "$bin")"; limit=2300000
+          size="$(stat -c %s "$bin")"; limit=2400000
           echo "TV binary: $size bytes (limit $limit)" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
           [ "$size" -le "$limit" ] || { echo "::error::$bin is $size bytes, over $limit"; exit 1; }
       - name: Package
