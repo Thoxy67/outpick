@@ -10,22 +10,22 @@
       "id": "com.thoxy.outpick",
       "title": "Outpick",
       "shortDescription": "A modern, customizable input picker for rooted LG webOS TVs: HDMI inputs with device names and live previews, CEC options, USB and media servers.",
-      "fullDescriptionUrl": "https://git.thoxy.xyz/thoxy/outpick/releases/download/v0.2.3/description.html",
-      "iconUri": "https://git.thoxy.xyz/thoxy/outpick/releases/download/v0.2.3/largeIcon.png",
+      "fullDescriptionUrl": "https://git.thoxy.xyz/thoxy/outpick/releases/download/v0.2.4/description.html",
+      "iconUri": "https://git.thoxy.xyz/thoxy/outpick/releases/download/v0.2.4/largeIcon.png",
       "manifest": {
         "id": "com.thoxy.outpick",
-        "version": "0.2.3",
+        "version": "0.2.4",
         "type": "native",
         "title": "Outpick",
         "appDescription": "A modern, customizable input picker for rooted LG webOS TVs: HDMI inputs with device names and live previews, CEC options, USB and media servers.",
-        "iconUri": "https://git.thoxy.xyz/thoxy/outpick/releases/download/v0.2.3/largeIcon.png",
+        "iconUri": "https://git.thoxy.xyz/thoxy/outpick/releases/download/v0.2.4/largeIcon.png",
         "sourceUrl": "https://git.thoxy.xyz/thoxy/outpick",
         "rootRequired": "optional",
-        "ipkUrl": "https://git.thoxy.xyz/thoxy/outpick/releases/download/v0.2.3/com.thoxy.outpick_0.2.3_arm.ipk",
+        "ipkUrl": "https://git.thoxy.xyz/thoxy/outpick/releases/download/v0.2.4/com.thoxy.outpick_0.2.4_arm.ipk",
         "ipkHash": {
-          "sha256": "3f856e7b023f1a3e66dbb02c1c6d836f0bd780f72a56a939272e9f375fd3f1b6"
+          "sha256": "7a1e534ae2411ecee1b01408b20a9af56568a7000c4c19123e7046737fcc5327"
         },
-        "ipkSize": 1941540
+        "ipkSize": 2049112
       }
     }
   ]
