@@ -1,3 +1,14 @@
+## v0.2.4 — 2026-12-04
+
+### Automatic updates, egui 0.38 · [`27d927c`](https://git.thoxy.xyz/thoxy/outpick/commit/27d927c7f2b568e4978f118760a31a0823a93db3)
+
+- **Updates:** a newer version found by the daily check installs by itself when the picker closes (Customize → General → Update automatically, on by default; it needs Check for updates). The window is already gone when the offer goes to the Homebrew Channel, which downloads, checks and installs it after Outpick exits; the exit waits only for the installer to accept the job (10 s at most). A version is tried by itself once a day at most (`update.json` remembers it), so a package that fails is not downloaded again at every closing; nothing is tried after an install, or a failed one, seen in this session. Reset keeps the choice, as it keeps Check for updates.
+- **Dependencies:** egui, eframe and egui_glow 0.38 (a faster glyph rasterizer); glow stays 0.17, the version egui_glow 0.38 builds on. `ColorImage` is built with `ColorImage::new` and read through its accessors (its fields are private now), a texture's size is `resolution()`. The TV binary grows by 111 KB (egui's text stack).
+- **Tests:** 87.
+- **README:** v0.2.4, automatic updates, the binary's size.
+
+**Full changelog:** [v0.2.3...HEAD](https://git.thoxy.xyz/thoxy/outpick/compare/v0.2.3...HEAD)
+
 ## v0.2.3 — 2026-11-30
 
 ### Live inputs, Home Hub key, safer filter updates, Luma and Glasshouse as Home, picker fixes · [`4ac68c9`](https://git.thoxy.xyz/thoxy/outpick/commit/4ac68c9772c41ca7cc047ce4ed53313c833f2908)
