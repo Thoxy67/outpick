@@ -13,7 +13,7 @@
   <a href="https://git.thoxy.xyz/thoxy/outpick/actions">CI</a>
 </p>
 
-<p align="center"><b>Latest release: <a href="https://git.thoxy.xyz/thoxy/outpick/releases/tag/v0.2.3">v0.2.3</a></b>
+<p align="center"><b>Latest release: <a href="https://git.thoxy.xyz/thoxy/outpick/releases/tag/v0.2.4">v0.2.4</a></b>
 (2026-11-30), installable from the Homebrew Channel: the inputs follow the TV while the picker is
 open, the Home Hub key can open it on remotes without an Input key, and the Home tile names Luma
 and Glasshouse's own Home where they are the Home.</p>
@@ -54,10 +54,12 @@ and Glasshouse's own Home where they are the Home.</p>
   input (unplugged ports, USB, media servers and Home are skipped). The tile shows a countdown and
   the TV switches when it ends (1 to 10 s, 3 by default); OK switches at once, an arrow cancels.
 - **Updates from the picker**: once a day at most, on opening, it asks this repository's
-  Homebrew Channel feed for a newer version (Customize → General turns that off). The Update
-  screen shows the notes of every version since yours, and OK has the Homebrew Channel download
-  the package, check its sha256 and install it.
-- **Small**: a 2.2 MB binary and a 1.9 MB `.ipk` (Thumb-2, size-optimised standard library,
+  Homebrew Channel feed for a newer version (Customize → General turns that off). A version
+  found is installed by itself when the picker closes, through the Homebrew Channel, which
+  downloads the package and checks its sha256 (Customize → General → Update automatically,
+  on by default). The Update screen shows the notes of every version since yours, and OK
+  installs it at once.
+- **Small**: a 2.3 MB binary and a 1.9 MB `.ipk` (Thumb-2, size-optimised standard library,
   fonts and icons trimmed).
 - **Live**: a device plugged in, switched on or renamed while the picker is open shows up by
   itself.

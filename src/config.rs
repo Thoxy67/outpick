@@ -307,6 +307,8 @@ pub struct Config {
     pub avr: crate::denon::AvrConfig,
     /// Ask the feed for a newer version once a day, on opening.
     pub check_updates: bool,
+    /// Install what a check found by itself, once the picker closes (with `check_updates`).
+    pub auto_update: bool,
 }
 
 impl Default for Config {
@@ -351,6 +353,7 @@ impl Default for Config {
             clock: ClockConfig::default(),
             avr: crate::denon::AvrConfig::default(),
             check_updates: true,
+            auto_update: true,
         }
     }
 }

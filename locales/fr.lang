@@ -385,7 +385,9 @@ apps.launch_failed = Ouverture impossible : {error}
 # Vérification des mises à jour, notes et installation
 settings.check_updates = Vérifier les mises à jour
 settings.update = Mise à jour
-help.check_updates = Une fois par jour à l'ouverture, demande au dépôt d'Outpick si une nouvelle version est sortie. Rien ne s'installe sans vous.
+settings.auto_update = Mettre à jour automatiquement
+help.check_updates = Une fois par jour à l'ouverture, demande au dépôt d'Outpick si une nouvelle version est sortie.
+help.auto_update = Quand une vérification trouve une nouvelle version, elle s'installe via Homebrew Channel dès la fermeture d'Outpick (nécessite Vérifier les mises à jour). Désactivé : rien ne s'installe sans vous.
 help.update = OK vérifie maintenant. Quand une nouvelle version existe, OK montre ce qui a changé depuis la vôtre et peut l'installer.
 help.update_available = OK montre ce qui a changé dans chaque version depuis la vôtre, et peut installer la {version} via Homebrew Channel.
 picker.customize_update = Nouvelle version

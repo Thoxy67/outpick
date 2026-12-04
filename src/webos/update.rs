@@ -285,6 +285,32 @@ pub fn install(state: &Shared, repaint: impl Fn() + Send + Sync + Clone + 'stati
     }
 }
 
+/// The automatic update, as the picker closes (its window already gone, so nothing is cut
+/// short on screen): hands the offer to the Homebrew Channel, which carries the install on
+/// after we exit. Not when an install already ran or failed in this session (the user saw
+/// it), nor for the version tried less than a day ago. Waits only for the installer to
+/// accept the job (`luna::subscribe`'s first answer, ten seconds at most).
+pub fn install_on_close(state: &Shared) {
+    if state.lock().unwrap().update.install.is_some() {
+        return;
+    }
+    let path = Remembered::path();
+    let now = now_secs();
+    let mut r = Remembered::load_from(&path, INSTALLED);
+    let Some(offer) = r.auto_install(now).cloned() else { return };
+    r.auto_tried = Some((offer.version.clone(), now));
+    if let Err(e) = r.save_to(&path) {
+        eprintln!("update: {e}");
+    }
+    // What the file holds now (another opening may have found a newer one).
+    state.lock().unwrap().update.offer = Some(offer.clone());
+    super::trace(&format!("update: automatic install of {}", offer.version));
+    install(state, || {});
+    if let Some(Install::Failed(e)) = &state.lock().unwrap().update.install {
+        eprintln!("update: automatic install: {e}");
+    }
+}
+
 /// `outpick --check-update [installed]` (over ssh, as root or as the jailed app): asks the
 /// feed and reads the notes as the app would for version `installed` (this one by default;
 /// an older one shows what it would be offered), then writes and reads back a state file in

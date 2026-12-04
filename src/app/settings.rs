@@ -60,6 +60,7 @@ pub(super) enum Item {
     AvrDevice,
     AvrProtocol,
     CheckUpdates,
+    AutoUpdate,
     Update,
 }
 
@@ -76,7 +77,7 @@ const PAGES: &[(&str, &str, &[Item])] = &[
     ("section.clock", "timer", &[Item::ClockShow, Item::ClockStyle, Item::ClockSize, Item::Clock24h, Item::ClockSeconds, Item::ClockPlace]),
     ("section.remote", "tv", &[Item::SourceKey, Item::MultikeyOpens, Item::HomeHubOpens, Item::SwitchDelay, Item::AutoClose, Item::LongPress, Item::HoldGap]),
     ("section.avr", "speaker", &[Item::AvrEnabled, Item::AvrDevice, Item::AvrProtocol]),
-    ("section.general", "settings", &[Item::Language, Item::ShowCustomizeTile, Item::CheckUpdates, Item::Update, Item::Reset]),
+    ("section.general", "settings", &[Item::Language, Item::ShowCustomizeTile, Item::CheckUpdates, Item::AutoUpdate, Item::Update, Item::Reset]),
 ];
 
 /// What each section holds, said under the root page's rows (as `PAGES`).
@@ -140,6 +141,7 @@ fn help_key(item: Item) -> &'static str {
         Item::AvrDevice => "help.avr_device",
         Item::AvrProtocol => "help.avr_protocol",
         Item::CheckUpdates => "help.check_updates",
+        Item::AutoUpdate => "help.auto_update",
         Item::Update => "help.update",
     }
 }
@@ -206,7 +208,8 @@ fn row_kind_of(item: Item) -> RowKind {
         | Item::ShowMediaServers
         | Item::ShowApps
         | Item::AvrEnabled
-        | Item::CheckUpdates => RowKind::Toggle,
+        | Item::CheckUpdates
+        | Item::AutoUpdate => RowKind::Toggle,
         Item::ClockPlace | Item::Sources | Item::AvrDevice | Item::Update => RowKind::Page,
         Item::Reset => RowKind::Button,
         _ => RowKind::Choice,
@@ -380,6 +383,7 @@ impl App {
                         show_customize_tile: c.show_customize_tile,
                         // Not a matter of looks: whether the TV asks the network stays as chosen.
                         check_updates: c.check_updates,
+                        auto_update: c.auto_update,
                         ..Config::default()
                     };
                     self.retheme(ctx);
@@ -469,6 +473,7 @@ impl App {
             Item::ShowApps => (c.show_apps, true),
             Item::AvrEnabled => (c.avr.enabled, true),
             Item::CheckUpdates => (c.check_updates, true),
+            Item::AutoUpdate => (c.auto_update, true),
             _ => (false, false),
         }
     }
@@ -510,6 +515,7 @@ impl App {
             Item::AppsView => c.apps_view = cycle(&crate::config::AppsView::ALL, c.apps_view, dir),
             Item::AvrEnabled => c.avr.enabled = !c.avr.enabled,
             Item::CheckUpdates => c.check_updates = !c.check_updates,
+            Item::AutoUpdate => c.auto_update = !c.auto_update,
             Item::AvrProtocol => c.avr.protocol = cycle(&crate::denon::Protocol::ALL, c.avr.protocol, dir),
             Item::AutoClose => c.auto_close_secs = cycle_num(&[0, 5, 10, 15, 30, 60], c.auto_close_secs, dir),
             // Quick switch is always on: only its delay is set.
@@ -634,6 +640,7 @@ impl App {
             Item::AvrDevice => (t("settings.avr_device"), super::avr::status_text(st)),
             Item::AvrProtocol => (t("settings.avr_protocol"), super::avr::protocol_label(c.avr.protocol).into()),
             Item::CheckUpdates => (t("settings.check_updates"), none()),
+            Item::AutoUpdate => (t("settings.auto_update"), none()),
             Item::Update => (t("settings.update"), super::update::status_text(st)),
         }
     }

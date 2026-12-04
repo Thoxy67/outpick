@@ -37,7 +37,7 @@ fn texture(name: &str) -> Option<egui::TextureId> {
     let (name, rle) = ICONS.iter().find(|(n, _)| *n == name)?;
     let options = egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR };
     let pixels = unrle(rle).into_iter().map(egui::Color32::from_white_alpha).collect();
-    let image = egui::ColorImage { size: [ICON_PX, ICON_PX], source_size: egui::vec2(ICON_PX as f32, ICON_PX as f32), pixels };
+    let image = egui::ColorImage::new([ICON_PX, ICON_PX], pixels);
     let tex = CONTEXT.get()?.load_texture(format!("icon-{name}"), image, options);
     let id = tex.id();
     textures.insert(*name, tex);

@@ -202,6 +202,9 @@ pub struct Remembered {
     pub offer: Option<Offer>,
     /// The version that last started: another one means an update just ran.
     pub ran: Option<String>,
+    /// The version last installed by itself, and when: a package that fails to install is
+    /// tried again a day later, not at every closing.
+    pub auto_tried: Option<(String, u64)>,
 }
 
 impl Remembered {
@@ -246,6 +249,16 @@ impl Remembered {
         match self.checked_at {
             None => true,
             Some(at) => now.saturating_add(CLOCK_SLACK_SECS) < at || now.saturating_sub(at) >= EVERY_SECS,
+        }
+    }
+
+    /// The offer to install by itself now, if any: not the version tried less than a day
+    /// ago (the same clock slack as `due`).
+    pub fn auto_install(&self, now: u64) -> Option<&Offer> {
+        let offer = self.offer.as_ref()?;
+        match &self.auto_tried {
+            Some((v, at)) if *v == offer.version && now.saturating_add(CLOCK_SLACK_SECS) >= *at && now.saturating_sub(*at) < EVERY_SECS => None,
+            _ => Some(offer),
         }
     }
 
@@ -690,6 +703,24 @@ mod tests {
         // Nothing newer: the offer goes.
         r.record(1_800_200_000, &Ok(None));
         assert!(r.offer.is_none() && r.error.is_none());
+    }
+
+    #[test]
+    fn remembered_auto_install_once_a_day() {
+        let (now, day) = (1_800_000_000, EVERY_SECS);
+        let mut r = Remembered::default();
+        assert!(r.auto_install(now).is_none());
+        r.record(now, &parse_feed(&feed(&[(APP_ID, manifest("0.2.1"))]), "0.2.0"));
+        assert_eq!(r.auto_install(now).map(|o| o.version.as_str()), Some("0.2.1"));
+        r.auto_tried = Some(("0.2.1".into(), now));
+        // Tried: not again before a day, nor when the clock went back a little.
+        assert!(r.auto_install(now + day - 1).is_none());
+        assert!(r.auto_install(now - 600).is_none());
+        assert!(r.auto_install(now + day).is_some());
+        assert!(r.auto_install(now - 2 * day).is_some());
+        // Another version is tried at once.
+        r.record(now + 60, &parse_feed(&feed(&[(APP_ID, manifest("0.2.2"))]), "0.2.0"));
+        assert_eq!(r.auto_install(now + 60).map(|o| o.version.as_str()), Some("0.2.2"));
     }
 
     #[test]

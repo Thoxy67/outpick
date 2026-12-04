@@ -423,6 +423,9 @@ pub fn run() -> Result<(), String> {
     // Off the screen at once, before saving and waiting for the worker (a CEC key waits
     // for its input to come up): with the window gone the remote goes back to the app in front.
     window.hide();
+    if app.auto_update() {
+        update::install_on_close(&shared);
+    }
     painter.destroy();
     drop(painter);
     drop(gl);

@@ -385,7 +385,9 @@ apps.launch_failed = Could not open it: {error}
 # Update check, its notes and install
 settings.check_updates = Check for updates
 settings.update = Update
-help.check_updates = Once a day, on opening, asks Outpick's repository whether a newer version is out. Nothing is installed without you.
+settings.auto_update = Update automatically
+help.check_updates = Once a day, on opening, asks Outpick's repository whether a newer version is out.
+help.auto_update = When a check finds a newer version, it is installed through the Homebrew Channel as soon as Outpick closes (needs Check for updates). Off: nothing is installed without you.
 help.update = OK checks now. When a newer version is out, OK shows what changed since yours and can install it.
 help.update_available = OK shows what changed in every version since yours, and can install version {version} through the Homebrew Channel.
 picker.customize_update = Update available

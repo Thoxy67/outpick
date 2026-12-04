@@ -290,6 +290,12 @@ impl App {
         self.persist_now();
     }
 
+    /// Whether what a check found installs by itself when the picker closes.
+    #[cfg_attr(not(feature = "webos"), allow(dead_code))]
+    pub fn auto_update(&self) -> bool {
+        self.cfg.check_updates && self.cfg.auto_update
+    }
+
     /// Whether a text field is open: the runner shows the on-screen keyboard.
     pub fn wants_text_input(&self) -> bool {
         matches!(self.screen, Screen::Rename { .. } | Screen::IpEntry { .. }) && self.closing.is_none()

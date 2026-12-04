@@ -128,7 +128,7 @@ impl App {
     /// tile's text stays readable; the live one less than a remembered one.
     fn paint_preview(&self, p: &egui::Painter, rect: Rect, radius: f32, id: &str, live: bool, alpha: f32) -> bool {
         let Some((_, tex)) = self.preview_tex.get(id).filter(|_| self.cfg.show_previews) else { return false };
-        let [w, h] = tex.size();
+        let [w, h] = tex.resolution();
         let (img_a, rect_a) = (w as f32 / h.max(1) as f32, rect.width() / rect.height().max(1.0));
         let uv = if rect_a < img_a {
             let u = rect_a / img_a;
